@@ -1,0 +1,183 @@
+@page "/evaluacion-anual/{Id:guid}/imprimir"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@layout PdfLayout
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+
+<PageTitle>FR-RH-001 @E?.Colaborador</PageTitle>
+
+<style>
+    @@page { size: letter; margin: 0; }
+    html, body, main { margin: 0 !important; }
+    main { font-size: 10pt !important; }
+    .pdf { font-family: Arial, sans-serif; font-size: 10pt; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .pdf .pagina { position: relative; box-sizing: border-box; width: 8.5in; height: 11in; padding: 2.1in 0.75in 1.4in; page-break-after: always; break-after: page;
+                   background: #fff url(/membrete-intrade.png) no-repeat 0 0 / 8.5in 11in; }
+    .pdf .pagina:last-child { page-break-after: auto; break-after: auto; }
+    .pdf .codigo { position: absolute; top: 0.7in; right: 0.75in; text-align: right; color: #BFBFBF; font-size: 9pt; line-height: 1.25; }
+    .pdf h1 { text-align: center; font-size: 12pt; font-weight: bold; margin: 0 0 2px; }
+    .pdf .sec { font-weight: bold; margin: 8px 0 3px; }
+    .pdf table { width: 100%; border-collapse: collapse; margin: 0 0 6px; table-layout: fixed; }
+    .pdf td, .pdf th { border: 0.5pt solid #000; padding: 2px 6px; height: 0.22in; vertical-align: middle; word-wrap: break-word; }
+    .pdf th { background: #0960B6; color: #fff; text-align: center; font-weight: bold; }
+    .pdf .txt { white-space: pre-wrap; min-height: 0.45in; border-bottom: 0.5pt solid #000; margin: 2px 0 6px; padding-bottom: 2px; }
+    .pdf p { margin: 4px 0; }
+    .pdf .nota { font-size: 8pt; margin-top: 10px; }
+    .pdf .c { text-align: center; }
+    .pdf .sym { font-family: "Segoe UI Symbol", Arial, sans-serif; }
+    .pdf .barra { margin: 8px 0; text-align: center; }
+    @@media screen { body { background: #e8e8e8; } .pdf .pagina { margin: 0 auto 16px; box-shadow: 0 0 4px #999; } }
+    @@media print { .pdf .barra { display: none; } }
+</style>
+
+@if (E is null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <div class="pdf">
+        <div class="barra">
+            <button onclick="window.print()">Imprimir / guardar como PDF</button>
+            <a href="/evaluacion-anual/@E.Id" data-regresar="/evaluacion-anual/@E.Id">← Regresar</a>
+        </div>
+        <div class="pagina">
+            <div class="codigo">Código: FR-RH-001&nbsp;&nbsp;&nbsp;<br />Versión: 01&nbsp;&nbsp;&nbsp;<br />Uso confidencial&nbsp;&nbsp;&nbsp;<br />Periodicidad: aniversario laboral</div>
+            <h1>FORMATO DE EVALUACIÓN ANUAL DE DESEMPEÑO</h1>
+
+            <div class="sec">01&nbsp; DATOS GENERALES</div>
+            <table>
+                <tr><th>Campo</th><th>Información</th><th>Campo</th><th>Información</th></tr>
+                <tr><td>Colaborador</td><td>@E.Colaborador</td><td>Puesto</td><td>@E.Puesto</td></tr>
+                <tr><td>Departamento</td><td>@E.Departamento</td><td>Jefe inmediato</td><td>@E.JefeInmediato</td></tr>
+                <tr><td>Fecha de ingreso</td><td>@F(E.FechaIngreso)</td><td>Aniversario laboral</td><td>@F(E.Aniversario)</td></tr>
+                <tr><td>Periodo evaluado</td><td>@(E.PeriodoDesde is null ? "" : $"{F(E.PeriodoDesde)} al {F(E.PeriodoHasta)}")</td><td>Fecha de evaluación</td><td>@F(E.FechaEvaluacion)</td></tr>
+            </table>
+
+            <div class="sec">02&nbsp; INSTRUCCIONES Y ESCALA DE CALIFICACIÓN</div>
+            <p>El jefe inmediato deberá evaluar el periodo completo con evidencia objetiva. Asigne una calificación del 1 al 5 a cada factor. La puntuación ponderada se calcula como: (calificación ÷ 5) × peso del factor.</p>
+            <table>
+                <tr><th>1 · Deficiente</th><th>2 · Bajo</th><th>3 · Satisfactorio</th><th>4 · Muy bueno</th><th>5 · Sobresaliente</th></tr>
+                <tr class="c"><td>No cumple</td><td>Cumple parcialmente</td><td>Cumple lo esperado</td><td>Supera lo esperado</td><td>Supera consistentemente</td></tr>
+            </table>
+
+            <div class="sec">03&nbsp; EVALUACIÓN DE DESEMPEÑO</div>
+            <table>
+                <colgroup><col style="width:28%"><col style="width:14%"><col style="width:34%"><col style="width:12%"><col style="width:12%"></colgroup>
+                <tr><th>Factor</th><th>Porcentaje</th><th>Indicadores a considerar</th><th>Calif. 1–5</th><th>Puntos</th></tr>
+                @foreach (var f in E.Factores)
+                {
+                    <tr><td>@f.Nombre</td><td class="c">@f.Peso.ToString("0.##")%</td><td>@f.Indicadores</td><td class="c">@f.Calif</td><td class="c">@(f.Calif.HasValue ? f.Puntos.ToString("0.00") : "")</td></tr>
+                }
+                <tr><td><b>RESULTADO TOTAL</b></td><td class="c"><b>@E.PesoTotal.ToString("0.##")%</b></td><td></td><td></td><td class="c"><b>@(Calificada ? E.PuntuacionTotal.ToString("0.00") : "")</b></td></tr>
+            </table>
+
+        </div>
+        <div class="pagina">
+            <p>Evidencias por factor (indicadores, proyectos, reportes, incidencias, resultados):</p>
+            <div class="txt">@E.Evidencias</div>
+
+            <div class="sec">04&nbsp; RESULTADO Y CLASIFICACIÓN</div>
+            <table>
+                <tr><th>Puntuación</th><th>Clasificación</th><th>Puntuación</th><th>Clasificación</th></tr>
+                <tr><td>90–100</td><td>Sobresaliente</td><td>80–89</td><td>Muy bueno</td></tr>
+                <tr><td>70–79</td><td>Satisfactorio</td><td>60–69</td><td>Requiere mejora</td></tr>
+                <tr><td>Menos de 60</td><td>Insatisfactorio</td><td></td><td></td></tr>
+            </table>
+            <p>Puntuación obtenida: <b>@(Calificada ? E.PuntuacionTotal.ToString("0.00") : "____")</b> / 100 &nbsp;&nbsp;&nbsp;&nbsp; Clasificación: <b>@(Calificada ? E.Clasificacion : "__________")</b></p>
+
+            <div class="sec">05&nbsp; BALANCE DEL PERIODO</div>
+            <p>Principales logros y contribuciones:</p>
+            <div class="txt">@E.Logros</div>
+            <p>Áreas de oportunidad y dificultades identificadas:</p>
+            <div class="txt">@E.AreasOportunidad</div>
+            <p>Capacitación, nuevas responsabilidades o crecimiento profesional:</p>
+            <div class="txt">@E.Capacitacion</div>
+
+            <div class="sec">06&nbsp; OBJETIVOS PARA EL SIGUIENTE PERIODO</div>
+            <table>
+                <tr><th>Objetivo / compromiso medible</th><th>Indicador / meta</th><th>Fecha objetivo</th></tr>
+                @foreach (var o in E.Objetivos)
+                {
+                    <tr><td>@o.Descripcion</td><td>@o.Meta</td><td class="c">@F(o.Fecha)</td></tr>
+                }
+            </table>
+
+        </div>
+        <div class="pagina">
+            <div class="sec" style="margin-top:0">07&nbsp; REVISIÓN SALARIAL (USO EXCLUSIVO DE RH Y DIRECCIÓN)</div>
+            <p>La evaluación de desempeño es un insumo para la revisión salarial; el resultado no constituye autorización ni derecho automático a incremento.</p>
+            <table>
+                <tr><th>Concepto</th><th>Dato</th><th>Concepto</th><th>Dato</th></tr>
+                <tr><td>Sueldo mensual actual</td><td>@M(E.SueldoActual)</td><td>Último ajuste salarial</td><td>@F(E.UltimoAjuste)</td></tr>
+                <tr><td>Tabulador / banda del puesto</td><td>@E.Tabulador</td><td>Equidad interna revisada</td><td><span class="sym">@Marca(E.EquidadRevisada == true)</span> Sí &nbsp; <span class="sym">@Marca(E.EquidadRevisada == false)</span> No</td></tr>
+                <tr><td>Incremento propuesto</td><td>@(E.IncrementoPct is decimal p ? p.ToString("0.##") + " %" : "")</td><td>Monto propuesto</td><td>@M(E.MontoPropuesto)</td></tr>
+                <tr><td>Nuevo sueldo propuesto</td><td>@M(E.NuevoSueldo)</td><td>Disponibilidad presupuestal</td><td><span class="sym">@Marca(E.DisponibilidadPresupuestal == true)</span> Sí &nbsp; <span class="sym">@Marca(E.DisponibilidadPresupuestal == false)</span> No</td></tr>
+            </table>
+            <p>Recomendación:
+                <span class="sym">@Marca(E.Recomendacion == "Incremento")</span> Proponer incremento por mérito &nbsp;
+                <span class="sym">@Marca(E.Recomendacion == "Sin incremento")</span> Sin incremento por mérito &nbsp;
+                <span class="sym">@Marca(E.Recomendacion == "Revaluar")</span> Revaluar en @(E.MesesRevaluar?.ToString() ?? "______") meses</p>
+            <p>Justificación del dictamen:</p>
+            <div class="txt">@E.Justificacion</div>
+
+        </div>
+        <div class="pagina">
+            <div class="sec" style="margin-top:0">08&nbsp; AUTORIZACIONES Y COMUNICACIÓN</div>
+            <table>
+                <tr><th>Participante</th><th>Nombre</th><th>Firma</th><th>Fecha</th></tr>
+                @foreach (var f in E.Firmas)
+                {
+                    <tr><td>@f.Rol</td><td>@f.Nombre</td><td style="height:0.35in"></td><td class="c">@F(f.Fecha)</td></tr>
+                }
+            </table>
+            <p>Resolución:
+                <span class="sym">@Marca(E.Resolucion == "Aprobado")</span> Aprobado &nbsp;
+                <span class="sym">@Marca(E.Resolucion == "Modificado")</span> Modificado &nbsp;
+                <span class="sym">@Marca(E.Resolucion == "No aprobado")</span> No aprobado &nbsp;&nbsp;|&nbsp;&nbsp;
+                Incremento autorizado: @(E.IncrementoAutorizado is decimal a ? a.ToString("0.##") : "______") %</p>
+            <p>Fecha efectiva del ajuste, si procede: @(E.FechaEfectiva is null ? "____ / ____ / ____" : F(E.FechaEfectiva))</p>
+            <p>Fecha de retroalimentación al colaborador: @(E.FechaRetroalimentacion is null ? "____ / ____ / ____" : F(E.FechaRetroalimentacion))</p>
+            <p>Acuse del colaborador (conocimiento del resultado, no necesariamente conformidad):</p>
+            <p>Nombre y firma: @(string.IsNullOrWhiteSpace(E.AcuseNombre) ? "______________________________________________" : E.AcuseNombre) &nbsp;&nbsp;&nbsp; Fecha: @(E.AcuseFecha is null ? "___________________" : F(E.AcuseFecha))</p>
+
+            <div class="sec">09&nbsp; OBSERVACIONES FINALES</div>
+            <div class="txt">@E.Observaciones</div>
+            <p class="nota">Nota de control: RH resguardará el documento de manera confidencial. Los ajustes obligatorios por ley, contrato o condiciones previamente reconocidas se gestionan de forma independiente.</p>
+        </div>
+        @if (E.Archivos.Count > 0)
+        {
+            <div class="pagina">
+                <div class="sec" style="margin-top:0">ANEXOS DE EVIDENCIA</div>
+                @foreach (var ar in E.Archivos)
+                {
+                    <p>@ar.Nombre</p>
+                    @if (ar.EsImagen) { <p><img src="@ar.DataUri" alt="" style="max-width:100%;max-height:3.2in" /></p> }
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    Evaluacion? E;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        E = await db.Evaluaciones.AsNoTracking()
+            .Include(x => x.Factores.OrderBy(f => f.Id))
+            .Include(x => x.Objetivos.OrderBy(o => o.Id))
+            .Include(x => x.Firmas.OrderBy(f => f.Id))
+            .Include(x => x.Archivos.OrderBy(f => f.Id))
+            .FirstOrDefaultAsync(x => x.Id == Id);
+    }
+
+    bool Calificada => E is not null && E.Factores.Any(f => f.Calif.HasValue);
+
+    static string F(DateTime? d) => d?.ToString("dd/MM/yyyy") ?? "";
+    static string M(decimal? m) => m?.ToString("C2", new System.Globalization.CultureInfo("es-MX")) ?? "";
+    static string Marca(bool b) => b ? "☒" : "☐";
+}

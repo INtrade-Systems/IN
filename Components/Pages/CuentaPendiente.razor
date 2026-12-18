@@ -1,0 +1,10 @@
+@page "/cuenta/pendiente"
+@layout LoginLayout
+@attribute [AllowAnonymous]
+
+<PageTitle>Habilita tu cuenta</PageTitle>
+<EsperaConfirmacion Correo="@(C ?? "")" EsperaInicial="0" />
+
+@code {
+    [SupplyParameterFromQuery] public string? C { get; set; }
+}

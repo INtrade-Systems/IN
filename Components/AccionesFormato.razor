@@ -1,0 +1,41 @@
+<div class="fr-acciones no-imp">
+    <button type="button" class="primario" disabled="@(Ocupado || Terminado)" @onclick="OnGuardar">Guardar</button>
+    @if (OnTerminar.HasDelegate)
+    {
+        if (Terminado)
+        {
+            <span class="chip ok">Terminado @FechaTerminada?.ToString("dd/MM/yyyy")</span>
+            if (PuedeReabrir) { <button type="button" disabled="@Ocupado" @onclick="OnReabrir">Reabrir</button> }
+        }
+        else
+        {
+            <button type="button" disabled="@Ocupado" @onclick="OnTerminar">Marcar como terminado</button>
+        }
+    }
+    <button type="button" disabled="@(RutaImprimir is not null && (EsNuevo || Sucio))" title="@(RutaImprimir is not null && (EsNuevo || Sucio) ? "Guarda primero para imprimir" : null)" @onclick="Imprimir">Imprimir / PDF</button>
+    <button type="button" data-regresar="@VolverA">← Regresar</button>
+    @if (Sucio) { <span class="fr-msg fr-sucio">Cambios sin guardar</span> }
+    else if (!string.IsNullOrEmpty(Mensaje)) { <span class="fr-msg">@Mensaje</span> }
+</div>
+
+@code {
+    [Inject] NavigationManager Nav { get; set; } = default!;
+    [Inject] IJSRuntime JS { get; set; } = default!;
+    [Parameter] public EventCallback OnGuardar { get; set; }
+    [Parameter] public string Mensaje { get; set; } = "";
+    [Parameter] public string VolverA { get; set; } = "/";
+    [Parameter] public bool Ocupado { get; set; }
+    [Parameter] public bool Sucio { get; set; }
+    [Parameter] public bool Terminado { get; set; }
+    [Parameter] public DateTime? FechaTerminada { get; set; }
+    [Parameter] public bool PuedeReabrir { get; set; }
+    [Parameter] public EventCallback OnTerminar { get; set; }
+    [Parameter] public EventCallback OnReabrir { get; set; }
+    [Parameter] public string? RutaImprimir { get; set; }
+    [Parameter] public bool EsNuevo { get; set; }
+    async Task Imprimir()
+    {
+        if (RutaImprimir is null) await JS.InvokeVoidAsync("window.print");
+        else await JS.InvokeVoidAsync("window.open", RutaImprimir, "_blank");
+    }
+}

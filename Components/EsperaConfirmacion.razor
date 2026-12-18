@@ -1,0 +1,115 @@
+@implements IAsyncDisposable
+@inject RegistroService Registro
+@inject ReceptorConfirmacion Receptor
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@* Pantalla de espera: se habilita sola al abrir el botón del correo (aunque sea en otro equipo) o al escribir el código. *@
+
+<div class="tarjeta-acceso espera">
+    <div style="font-size:42px;text-align:center">@(listo ? "✅" : "✉️")</div>
+    <h2 style="text-align:center;margin:6px 0">@(listo ? "¡Cuenta habilitada!" : "Revisa tu correo")</h2>
+    @if (listo) { <p class="sub" style="text-align:center">@(string.IsNullOrEmpty(Contrasena) ? "Ya puedes iniciar sesión." : "Entrando...")</p> }
+    else
+    {
+        <p class="sub" style="text-align:center">Te mandamos un correo a <b>@Correo</b>. Abre el botón <b>Habilitar mi cuenta</b> y esta pantalla avanzará sola.</p>
+        <p class="aviso" style="text-align:center">Esperando a que habilites tu cuenta…</p>
+        <div class="juego-marco"><canvas id="juego-espera"></canvas></div>
+        <p class="nota" style="text-align:center;margin:6px 0 0;font-size:12.5px;color:var(--suave)">Mueve con el mouse o las flechas ← → mientras llega tu correo.</p>
+        <label for="codigo">¿Lo abriste en otro equipo? Escribe el código</label>
+        <input id="codigo" @bind="codigo" @bind:event="oninput" maxlength="9" placeholder="XXXX-XXXX" @onkeydown="@(async e => { if (e.Key == "Enter") await UsarCodigo(); })" />
+        <button type="button" class="primario" disabled="@(ocupado || Limpio.Length < 8)" @onclick="UsarCodigo">Habilitar</button>
+        <button type="button" disabled="@(ocupado || espera > 0)" @onclick="Reenviar">@(espera > 0 ? $"Reenviar correo ({espera})" : "Reenviar correo")</button>
+        <p class="pie"><a href="/login" class="enlace">Volver a iniciar sesión</a></p>
+        @if (error is not null) { <p class="error" style="white-space:pre-line">@error</p> }
+    }
+    @if (!string.IsNullOrEmpty(Contrasena))
+    {
+        <form id="autologin" method="post" action="/auth/login" style="display:none">
+            <input type="hidden" name="correo" value="@Correo" /><input type="hidden" name="password" value="@Contrasena" />
+        </form>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Correo { get; set; } = "";
+    /// <summary>Si viene, al habilitarse entra solo. Si no, manda a iniciar sesión.</summary>
+    [Parameter] public string? Contrasena { get; set; }
+    [Parameter] public int EsperaInicial { get; set; } = 60;
+
+    string codigo = "";
+    string Limpio => new string(codigo.Where(char.IsLetterOrDigit).ToArray());
+    string? error;
+    bool listo, ocupado;
+    int espera;
+    PeriodicTimer? reloj;
+
+    protected override async Task OnAfterRenderAsync(bool primera)
+    {
+        if (primera && !listo) { try { await JS.InvokeVoidAsync("rhJuego.iniciar", "juego-espera"); } catch { } }
+    }
+
+    protected override void OnInitialized()
+    {
+        espera = EsperaInicial;
+        Receptor.Confirmada += AlConfirmar;
+        _ = Vigilar();
+    }
+
+    // Cada segundo baja el contador de "Reenviar"; cada 3 s revisa en la base si ya se habilitó.
+    async Task Vigilar()
+    {
+        reloj = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var n = 0;
+        try
+        {
+            while (await reloj.WaitForNextTickAsync())
+            {
+                if (espera > 0) espera--;
+                if (++n % 3 == 0 && !listo && await Registro.EstaConfirmada(Correo)) { await InvokeAsync(Entrar); return; }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (ObjectDisposedException) { }
+        catch (Exception ex) { error = ex.Message; await InvokeAsync(StateHasChanged); }
+    }
+
+    void AlConfirmar(string correo)
+    {
+        if (correo.Equals(RegistroService.Normalizar(Correo), StringComparison.OrdinalIgnoreCase)) _ = InvokeAsync(Entrar);
+    }
+
+    async Task Entrar()
+    {
+        if (listo) return;
+        listo = true; StateHasChanged();
+        try { await JS.InvokeVoidAsync("rhJuego.detener"); } catch { }
+        await Task.Delay(1200);
+        if (string.IsNullOrEmpty(Contrasena)) Nav.NavigateTo("/login?pendiente=3", forceLoad: true);
+        else await JS.InvokeVoidAsync("eval", "document.getElementById('autologin').submit()");
+    }
+
+    async Task UsarCodigo()
+    {
+        if (ocupado) return;
+        ocupado = true; error = null;
+        try { if (await Registro.Confirmar(Correo, Limpio)) await Entrar(); else error = "El código no es correcto o ya venció."; }
+        catch (Exception ex) { error = ex.Message; }
+        finally { ocupado = false; }
+    }
+
+    async Task Reenviar()
+    {
+        if (ocupado) return;
+        ocupado = true; error = null;
+        try { await Registro.Reenviar(Correo); espera = 60; }
+        catch (Exception ex) { error = ex.Message; }
+        finally { ocupado = false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Receptor.Confirmada -= AlConfirmar; reloj?.Dispose();
+        try { await JS.InvokeVoidAsync("rhJuego.detener"); } catch { }
+    }
+}

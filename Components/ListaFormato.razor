@@ -1,0 +1,77 @@
+@inject FormatosService Fmt
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<p class="volver no-imp"><a href="/">← Regresar</a></p>
+<div class="formato">
+    <EncabezadoFormato Codigo="@Codigo" Titulo="@Titulo" Nota="@Subtitulo" />
+    @if (!permitido)
+    {
+        <p class="fr-nota">Tu rol no tiene acceso a este formato.</p>
+    }
+    else
+    {
+        <p class="fr-acciones"><button type="button" class="primario" disabled="@ocupado" @onclick="Nuevo">+ Nuevo</button></p>
+        <table class="fr-t">
+            <tr><th>Colaborador</th><th>Periodo</th><th>Estado</th><th>Última modificación</th><th></th></tr>
+            @foreach (var r in Lista)
+            {
+                <tr>
+                    <td>@(r.Colaborador == "" ? "(sin nombre)" : r.Colaborador)</td>
+                    <td>@r.Periodo</td>
+                    <td>@r.Estado</td>
+                    <td>@r.FechaModificacion.ToString("dd/MM/yyyy HH:mm")</td>
+                    <td class="fr-der">
+                        <button type="button" @onclick="() => Abrir(r)">Abrir</button>
+                        <button type="button" class="peligro" @onclick="() => Borrar(r)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </table>
+        @if (!Lista.Any()) { <p class="fr-nota">Aún no hay registros.</p> }
+    }
+    <p class="fr-acciones no-imp"><button type="button" data-regresar="/">← Regresar</button></p>
+</div>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    [Parameter, EditorRequired] public string Tipo { get; set; } = "";
+    [Parameter, EditorRequired] public string Codigo { get; set; } = "";
+    [Parameter, EditorRequired] public string Titulo { get; set; } = "";
+    [Parameter, EditorRequired] public string Ruta { get; set; } = "";
+    [Parameter] public string? Subtitulo { get; set; }
+    /// <summary>Crea los datos iniciales; recibe el nombre y el área/puesto de quien lo abre.</summary>
+    [Parameter] public Func<Yo, string, (object Datos, string Colaborador)>? NuevoDatos { get; set; }
+
+    Yo yo = new(0, "", "", "");
+    List<FormatoRegistro> Lista = new();
+    bool permitido, ocupado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        yo = Yo.De((await AuthTask!).User);
+        permitido = FormatosService.PuedeUsar(Tipo, yo);
+        if (permitido) Lista = await Fmt.Listar(Tipo, yo);
+    }
+
+    void Abrir(FormatoRegistro r) => Nav.NavigateTo(Ruta + "/" + r.Id);
+
+    async Task Nuevo()
+    {
+        ocupado = true;
+        try
+        {
+            // No se guarda nada hasta que la persona pulse Guardar dentro del formato.
+            Nav.NavigateTo(Ruta + "/" + Guid.NewGuid() + "?nuevo=1");
+            await Task.CompletedTask;
+        }
+        finally { ocupado = false; }
+    }
+
+    async Task Borrar(FormatoRegistro r)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Eliminar el registro de {(r.Colaborador == "" ? "(sin nombre)" : r.Colaborador)}? No se puede deshacer.")) return;
+        await Fmt.Eliminar(r.Id, Tipo, yo);
+        Lista = await Fmt.Listar(Tipo, yo);
+    }
+}

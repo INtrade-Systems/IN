@@ -1,0 +1,205 @@
+@page "/dictamen-salarial/{Id:guid}"
+@implements IHandleEvent
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@inject FormatosService Fmt
+@inject IDbContextFactory<Evaluaciones.Data.AppDbContext> Factory
+@using Microsoft.EntityFrameworkCore
+
+<PageTitle>Dictamen de revisión salarial</PageTitle>
+<p class="volver no-imp"><a href="/dictamen-salarial">← Regresar</a></p>
+@if (D is null)
+{
+    <p class="fr-nota">@(Cargado ? "No tienes acceso a este registro o no existe." : "Cargando…")</p>
+}
+else
+{
+    <div class="formato">
+        <EncabezadoFormato Codigo="FR-RH-004" Titulo="Dictamen de revisión salarial" Nota="Uso exclusivo de Capital Humano, Administración y Finanzas, Dirección y Presidencia. La revisión por aniversario no garantiza incremento." />
+        <fieldset disabled="@Terminado" class="fr-bloque">
+
+        <h2 class="fr-sec">1. Datos generales</h2>
+        <table class="fr-t fr-kv">
+            <tr><th>Colaborador</th><td><ElegirEmpleado @bind-Value="Emp" NombreAnterior="@D.General.Colaborador" AlElegir="@(async e => { D.General.Colaborador = e.Nombre; if (D.General.Puesto == "") D.General.Puesto = e.AreaPuesto; await TraerEvaluacion(); })" />@if (Origen != "") { <small class="calc">@Origen</small> }</td><th>Puesto</th><td><input @bind="D.General.Puesto" /></td></tr>
+            <tr><th>Departamento</th><td><input @bind="D.General.Departamento" /></td><th>Jefe inmediato</th><td><input data-solo="texto" @bind="D.General.JefeInmediato" /></td></tr>
+            <tr><th>Fecha de ingreso</th><td><input data-max="hoy" type="date" @bind="D.General.FechaIngreso" @bind:after="AutoFechas" /><small class="calc">@CalculosRH.Antiguedad(D.General.FechaIngreso)</small></td><th>Aniversario</th><td><input type="date" @bind="D.General.Aniversario" /></td></tr>
+            <tr><th>Periodo evaluado</th><td><input data-solo="periodo" @bind="D.General.Periodo" placeholder="Ej. 2025-2026" /></td><th>Fecha de elaboración</th><td><input type="date" @bind="D.General.FechaElaboracion" @bind:after="AutoFechas" /></td></tr>
+        </table>
+
+        <h2 class="fr-sec">2. Documentación revisada</h2>
+        <table class="fr-t">
+            <tr><th>Documento</th><th class="fr-c">¿Revisado?</th><th>Observaciones</th></tr>
+            @foreach (var d in D.Documentos)
+            {
+                <tr><td>@d.Documento</td><td class="fr-c"><SiNo @bind-Value="d.Si" @bind-Value:after="RecalcCalif" /></td><td><input @bind="d.Observaciones" /></td></tr>
+            }
+            <tr class="fr-total"><td>Documentos revisados</td><td class="fr-c" colspan="2">@D.Documentos.Count(x => x.Si == true) de @D.Documentos.Count · @(D.Documentos.Count == 0 ? 0 : D.Documentos.Count(x => x.Si == true) * 100 / D.Documentos.Count) % acumulado</td></tr>
+        </table>
+
+        <h2 class="fr-sec">3. Resumen de resultados</h2>
+        <table class="fr-t fr-kv">
+            <tr><th>Calificación anual /100</th><td><input type="number" min="0" max="100" step="any" class="fr-num fr-monto" @bind="D.Calificacion" @bind:event="oninput" @bind:after="CalifEditada" /> <small class="calc" style="display:inline">@(D.CalifManual ? "editada a mano · bórrala para que se calcule sola" : "automática: documentos revisados × 100 / total · puedes editarla")</small></td></tr>
+            <tr><th>Clasificación</th><td class="fr-calc">@(D.Clasificacion == "" ? "— (se calcula con la calificación)" : D.Clasificacion)</td></tr>
+            <tr><th>Principales logros</th><td><textarea rows="3" @bind="D.Logros"></textarea></td></tr>
+            <tr><th>Áreas de oportunidad</th><td><textarea rows="3" @bind="D.AreasOportunidad"></textarea></td></tr>
+            <tr><th>Recomendación del jefe inmediato</th><td><textarea rows="3" @bind="D.RecomendacionJefe"></textarea></td></tr>
+        </table>
+
+        <h2 class="fr-sec">4. Análisis salarial y equidad</h2>
+        <table class="fr-t fr-kv">
+            <tr><th>Sueldo actual ($)</th><td><input type="number" min="0" step="any" @bind="D.SueldoActual" @bind:event="oninput" /> <select class="fr-peri" @bind="D.Periodicidad" @bind:after="StateHasChanged"><option value="">Mensual</option><option>Quincenal</option><option>Catorcenal</option><option>Semanal</option></select></td><th>Fecha último ajuste</th><td><input type="date" @bind="D.FechaUltimoAjuste" /><small class="calc">@(D.FechaUltimoAjuste is null ? "" : "hace " + CalculosRH.Antiguedad(D.FechaUltimoAjuste))</small></td></tr>
+            <tr><th>Banda salarial del puesto</th><td>$ <input type="number" min="0" step="any" class="fr-num fr-monto" placeholder="mínimo" @bind="D.BandaMin" @bind:event="oninput" /> a $ <input type="number" min="0" step="any" class="fr-num fr-monto" placeholder="máximo" @bind="D.BandaMax" @bind:event="oninput" /></td><th>Posición en banda</th><td class="fr-calc">@(D.PosicionBandaCalc == "" ? "— (captura sueldo y banda)" : D.PosicionBandaCalc)</td></tr>
+            <tr><th>Ajustes previos del periodo</th><td><input @bind="D.AjustesPrevios" /></td><th>Equidad interna revisada</th><td><SiNo @bind-Value="D.EquidadRevisada" /></td></tr>
+            <tr><th>Presupuesto disponible</th><td><SiNo @bind-Value="D.PresupuestoDisponible" /></td><th>Responsabilidades adicionales</th><td><SiNo @bind-Value="D.ResponsabilidadesAdicionales" /></td></tr>
+        </table>
+
+        <h2 class="fr-sec">5. Propuesta económica</h2>
+        <table class="fr-t fr-kv">
+            <tr><th>Incremento propuesto (%)</th><td><input type="number" min="0" max="100" step="any" @bind="D.IncrementoPct" @bind:event="oninput" @bind:after="LimitarPct" /></td></tr>
+            <tr><th>Incremento por periodo ($)</th><td>@(D.IncrementoPeriodo is decimal i ? i.ToString("C2") : "— (se calcula con el sueldo actual y el %)")</td></tr>
+            <tr><th>Nuevo sueldo propuesto ($)</th><td>@(D.NuevoSueldo is decimal n ? n.ToString("C2") : "—")</td></tr>
+            <tr><th>Costo anual adicional estimado ($)</th><td>@(D.CostoAnualCalc is decimal c ? c.ToString("C2") + " (" + CalculosRH.PagosPorAnio(D.Periodicidad) + " pagos al año; solo sueldo)" : "— (se calcula con el incremento por periodo)")</td></tr>
+            <tr><th>Fecha efectiva propuesta</th><td><input type="date" @bind="D.FechaEfectiva" /></td></tr>
+        </table>
+
+        <h2 class="fr-sec">6. Justificación técnica y financiera</h2>
+        <textarea rows="5" @bind="D.Justificacion"></textarea>
+
+        <h2 class="fr-sec">7. Recomendación del dictamen</h2>
+        <p class="fr-opciones">
+            <label><input type="radio" name="recom" checked="@(D.Recomendacion == "Recomendar")" @onchange="@(() => D.Recomendacion = "Recomendar")" /> Recomendar incremento</label>
+            <label><input type="radio" name="recom" checked="@(D.Recomendacion == "NoRecomendar")" @onchange="@(() => D.Recomendacion = "NoRecomendar")" /> No recomendar incremento</label>
+            <label><input type="radio" name="recom" checked="@(D.Recomendacion == "Posponer")" @onchange="@(() => D.Recomendacion = "Posponer")" /> Posponer decisión y revaluar en <input type="number" min="1" max="60" step="1" class="fr-num" @bind="D.MesesRevaluar" @bind:event="oninput" /> meses@(D.MesesRevaluar is int mr and > 0 ? " (hacia el " + (D.General.FechaElaboracion ?? DateTime.Today).AddMonths(mr).ToString("dd/MM/yyyy") + ")" : "")</label>
+        </p>
+        <p>Motivos y condiciones:</p>
+        <textarea rows="4" @bind="D.Motivos"></textarea>
+
+        <h2 class="fr-sec">8. Validación de propuesta</h2>
+        <table class="fr-t">
+            <tr><th>Cargo</th><th>Nombre</th><th>Fecha</th></tr>
+            @foreach (var v in D.Validaciones)
+            {
+                <tr><td>@v.Cargo</td><td><input data-solo="texto" @bind="v.Nombre" /></td><td><input type="date" @bind="v.Fecha" /></td></tr>
+            }
+        </table>
+        <p class="fr-escala">Este dictamen es una propuesta y requiere resolución expresa de Presidencia. Los ajustes obligatorios por ley o contrato se tramitan por separado.</p>
+        </fieldset>
+        <AccionesFormato OnGuardar="Guardar" Terminado="@Terminado" FechaTerminada="@FechaTerm" PuedeReabrir="@yo.EsAprobador" OnTerminar="Terminar" OnReabrir="Reabrir" Mensaje="@Mensaje" VolverA="/dictamen-salarial" Ocupado="@Ocupado" Sucio="@Sucio" EsNuevo="@EsNuevo" RutaImprimir="@($"/dictamen-salarial/{Id}/imprimir")" />
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    Yo yo = new(0, "", "", "");
+    DictamenDatos? D;
+    int? Emp;   // a quién pertenece (Usuario.Id)
+    bool Terminado;
+    DateTime? FechaTerm;
+
+    async Task Terminar()
+    {
+        if (Emp is null) { Mensaje = "Falta elegir al colaborador."; _guardado = true; return; }
+        await Guardar();
+        if (Sucio || EsNuevo) return;   // no se pudo guardar
+        try { await Fmt.CambiarEstado(Id, TiposFormato.Dictamen, yo, true); Terminado = true; FechaTerm = DateTime.Now; Mensaje = "Terminado ✓"; }
+        catch (Exception ex) { Mensaje = ex.Message; }
+        _guardado = true;
+    }
+
+    async Task Reabrir()
+    {
+        try { await Fmt.CambiarEstado(Id, TiposFormato.Dictamen, yo, false); Terminado = false; FechaTerm = null; Mensaje = "Reabierto"; }
+        catch (Exception ex) { Mensaje = ex.Message; }
+        _guardado = true;
+    }
+    bool Cargado, Ocupado;
+    string Mensaje = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        yo = Yo.De((await AuthTask!).User);
+        var o = await Fmt.Obtener<DictamenDatos>(Id, TiposFormato.Dictamen, yo);
+        D = o?.Datos; Emp = o?.Reg.EmpleadoId; Terminado = o?.Reg.Terminado ?? false; FechaTerm = o?.Reg.FechaTerminada;
+        if (D is null && Nuevo == "1" && FormatosService.PuedeUsar(TiposFormato.Dictamen, yo)) { D = new DictamenDatos(); EsNuevo = true; }
+        if (D is not null) Clasificar();
+        Cargado = true;
+    }
+
+    string Origen = "";
+    void LimitarPct() { if (D!.IncrementoPct is decimal p) D.IncrementoPct = Math.Clamp(p, 0m, 100m); }
+
+    void AutoFechas()
+    {
+        if (D!.General.FechaIngreso is null) return;
+        D.General.Aniversario = CalculosRH.Aniversario(D.General.FechaIngreso, D.General.FechaElaboracion);
+        D.General.Periodo = CalculosRH.Periodo(D.General.Aniversario);
+        D.FechaEfectiva ??= D.General.Aniversario;
+    }
+
+    /// Calificación automática: porcentaje de documentos marcados "Sí" (mientras no se haya escrito a mano).
+    void RecalcCalif()
+    {
+        if (D!.CalifManual) return;
+        var total = D.Documentos.Count;
+        D.Calificacion = total == 0 || D.Documentos.All(x => x.Si is null) ? "" : Math.Round(D.Documentos.Count(x => x.Si == true) * 100m / total, 0).ToString();
+        Clasificar();
+    }
+
+    void CalifEditada()
+    {
+        D!.CalifManual = D.Calificacion.Trim() != "";
+        if (D.CalifManual) Clasificar(); else RecalcCalif();
+    }
+
+    void Clasificar()
+    {
+        if (CalculosRH.Numero(D!.Calificacion) is decimal c)
+        {
+            if (c > 100) { c = 100; D.Calificacion = "100"; }
+            else if (c < 0) { c = 0; D.Calificacion = "0"; }
+            D.Clasificacion = CalculosRH.Clasificacion(c);
+        }
+        else D.Clasificacion = "";
+    }
+
+    /// Al escribir el colaborador, trae de su evaluación FR-RH-001 (la más reciente) lo que esté vacío en el dictamen.
+    async Task TraerEvaluacion()
+    {
+        Origen = "";
+        var nombre = D!.General.Colaborador.Trim();
+        if (nombre == "") return;
+        await using var db = await Factory.CreateDbContextAsync();
+        var q = db.Evaluaciones.AsNoTracking();
+        q = Emp is int emp ? q.Where(x => x.EmpleadoId == emp) : q.Where(x => x.Colaborador == nombre);
+        var e = await q.OrderByDescending(x => x.FechaEvaluacion).FirstOrDefaultAsync();
+        if (e is null) return;
+        if (D.General.Puesto == "") D.General.Puesto = e.Puesto;
+        if (D.General.FechaIngreso is null && e.FechaIngreso is not null) { D.General.FechaIngreso = e.FechaIngreso; AutoFechas(); }
+        if (D.SueldoActual is null) D.SueldoActual = e.SueldoActual;
+        if (D.IncrementoPct is null) D.IncrementoPct = e.IncrementoPct;
+        var doc = D.Documentos.FirstOrDefault(x => x.Documento.Contains("FR-RH-001"));
+        if (doc is not null && doc.Si is null) doc.Si = true;
+        Origen = "Datos traídos de su evaluación FR-RH-001 del " + e.FechaEvaluacion.ToString("dd/MM/yyyy");
+    }
+
+    [SupplyParameterFromQuery(Name = "nuevo")] public string? Nuevo { get; set; }
+    bool EsNuevo, Sucio, _guardado;
+
+    // Marca "cambios sin guardar" tras cada acción; nada se guarda hasta pulsar Guardar.
+    async Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
+    {
+        _guardado = false;
+        await callback.InvokeAsync(arg);
+        if (!_guardado && D is not null) Sucio = true;
+        StateHasChanged();
+    }
+
+    async Task Guardar()
+    {
+        Ocupado = true; Mensaje = "";
+        try { if (EsNuevo) { await Fmt.Crear(TiposFormato.Dictamen, yo, D!, D.General.Colaborador, D.General.Periodo, Id, Emp); EsNuevo = false; } else await Fmt.Guardar(Id, TiposFormato.Dictamen, yo, D!, D.General.Colaborador, D.General.Periodo, Emp);
+            Sucio = false; _guardado = true; Mensaje = "Guardado ✓ " + DateTime.Now.ToString("HH:mm:ss"); }
+        catch (Exception ex) { Mensaje = ex.Message; }
+        finally { Ocupado = false; }
+    }
+}

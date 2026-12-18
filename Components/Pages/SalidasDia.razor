@@ -1,0 +1,163 @@
+@page "/salidas"
+@page "/salidas/dia/{FechaTxt}"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Evaluaciones.Models
+@using Evaluaciones.Services
+@using Microsoft.EntityFrameworkCore
+@implements IAsyncDisposable
+@implements IHandleEvent
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject IConfiguration Config
+
+<PageTitle>Bitácora de salidas</PageTitle>
+<div class="bitacora dia">
+<p class="volver"><a href="/">← Regresar</a></p>
+<h1 class="titulo">Bitácora de control de salidas del personal</h1>
+
+<p class="acciones" style="text-align:left">
+    <button type="button" class="primario" @onclick="@(() => Nav.NavigateTo("/salidas/solicitar"))">Solicitar mi salida</button>
+    <button type="button" @onclick="@(() => Nav.NavigateTo("/mis-salidas"))">Mis solicitudes</button>
+    <button type="button" class="primario" @onclick="@(() => Nav.NavigateTo("/salidas/bitacoras"))">Bitácoras anteriores</button>
+    <button type="button" class="primario" @onclick="@(() => Nav.NavigateTo("/salidas/reportes"))">Reportes</button>
+    <button type="button" @onclick="@(() => Nav.NavigateTo("/salidas/historial"))">Historial y filtros</button>
+    <button type="button" @onclick="@(() => Nav.NavigateTo("/salidas/pendientes"))">Solicitudes pendientes</button>
+    <button type="button" @onclick="@(() => Nav.NavigateTo("/salidas/retardos"))">Retardos por dictaminar@(PorDictaminar > 0 ? $" ({PorDictaminar})" : "")</button>
+    @if (Dia != DateTime.Today) { <button type="button" @onclick="@(() => Nav.NavigateTo("/salidas"))">Ir a la bitácora de hoy</button> }
+</p>
+
+<section class="panel">
+    <h4>@(Dia == DateTime.Today ? "Hoja de hoy, " : "Hoja del ")@Dia.ToString("dddd d 'de' MMMM 'de' yyyy", new System.Globalization.CultureInfo("es-MX"))</h4>
+    @if (Filas is null)
+    {
+        <p class="vacio">Cargando…</p>
+    }
+    else
+    {
+        <table class="t grilla dia-t">
+            <colgroup><col style="width:3.5%"><col style="width:12%"><col style="width:9%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:6%"><col style="width:9%"><col style="width:6%"><col style="width:8%"><col style="width:8%"><col style="width:6%"></colgroup>
+            <tr><th>Folio</th><th>Nombre del colaborador</th><th>Área / puesto</th><th>Motivo de salida</th><th>Detalle / destino</th><th>Hora de salida</th><th>Hora estimada de regreso</th><th>Tiempo solicitado (min)</th><th>Hora de regreso</th><th>Tiempo fuera</th><th>Diferencia / estado</th><th>Observaciones / registro RH</th><th></th></tr>
+            @for (int i = 0; i < Filas.Count; i++)
+            {
+                var r = Filas[i];
+                var folio = i + 1;   // copia local: el botón no debe leer "i" cuando ya terminó el ciclo
+                <tr>
+                    <td class="c">@folio</td>
+                    <td><input list="nombres" data-solo="texto" maxlength="200" @bind="r.Colaborador" @bind:after="() => Autocompletar(r)" /></td>
+                    <td><input maxlength="200" @bind="r.AreaPuesto" /></td>
+                    <td><input list="motivos" maxlength="100" @bind="r.Motivo" /></td>
+                    <td><input maxlength="300" @bind="r.Detalle" /></td>
+                    <td><input type="time" @bind="r.HoraSalida" @bind:after="r.CalcularEstimada" /></td>
+                    <td><input type="time" @bind="r.HoraEstimadaRegreso" @bind:after="r.CalcularSolicitado" /></td>
+                    <td><input type="number" min="1" max="600" step="1" @bind="r.TiempoSolicitadoMin" @bind:after="r.CalcularEstimada" /></td>
+                    <td>
+                        <input type="time" @bind="r.HoraRegreso" />
+                        @if (r.HoraSalida is not null && r.HoraRegreso is null) { <button type="button" @onclick="() => Regreso(r)">Regresó</button> }
+                    </td>
+                    <td class="c @(r.TiempoFuera == "Fuera" ? "fuera" : "")">@r.TiempoFuera @if (Avisos.TryGetValue(r.Id, out var av)) { <br /><small style="color:#A32D2D">@av</small> }</td>
+                    <td class="c" style="@(r.EsExcedido(DateTime.Now) ? "color:#C62828;font-weight:700" : "")">@r.TextoEstado(DateTime.Now)</td>
+                    <td><input maxlength="500" @bind="r.Observaciones" /></td>
+                    <td class="acc"><button type="button" class="peligro" @onclick="() => Eliminar(r, folio)">Eliminar</button></td>
+                </tr>
+            }
+        </table>
+        @if (Filas.Count == 0) { <p class="vacio">Aún no hay salidas en esta hoja.</p> }
+        <p class="acciones"><button type="button" class="primario" @onclick="Agregar">+ Nueva salida</button></p>
+        <datalist id="nombres">@foreach (var n in Conocidos.Keys) { <option value="@n"></option> }</datalist>
+        <datalist id="motivos">@foreach (var m in Motivos) { <option value="@m"></option> }</datalist>
+    }
+</section>
+
+<p class="acciones" style="text-align:left"><button type="button" data-regresar="/">← Regresar</button></p>
+</div>
+
+@code {
+    [Parameter] public string? FechaTxt { get; set; }
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    string? MiRol;
+    AppDbContext? Db;
+    DateTime Dia = DateTime.Today;
+    List<SalidaPersonal>? Filas;
+    Dictionary<string, string> Conocidos = new();   // nombre -> último área / puesto
+    List<string> Motivos = new();
+    Dictionary<int, string> Avisos = new();
+    string? DiaCargado;
+    [Inject] RetardoService Retardos { get; set; } = default!;
+    int PorDictaminar;
+    readonly SemaphoreSlim Turno = new(1, 1);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Dia = DateTime.TryParse(FechaTxt, out var d) ? d.Date : DateTime.Today;
+        var clave = Dia.ToString("yyyy-MM-dd");
+        if (DiaCargado == clave) return;
+        DiaCargado = clave;
+        if (Db is not null) await Db.DisposeAsync();
+        Db = await Factory.CreateDbContextAsync();
+        Avisos.Clear();
+        Filas = await Db.Salidas.Where(x => x.Fecha == Dia && x.EstatusSolicitud == "Aprobada").OrderBy(x => x.Id).ToListAsync();
+        var previos = await Db.Salidas.AsNoTracking().Where(x => x.Colaborador != "").OrderBy(x => x.Id)
+            .Select(x => new { x.Colaborador, x.AreaPuesto, x.Motivo }).ToListAsync();
+        Conocidos = previos.GroupBy(x => x.Colaborador.Trim()).ToDictionary(g => g.Key, g => g.Last().AreaPuesto);
+        Motivos = previos.Select(x => x.Motivo.Trim()).Where(m => m != "").Distinct().ToList();
+    }
+
+    void Autocompletar(SalidaPersonal r)
+    {
+        var n = r.Colaborador.Trim();
+        if (string.IsNullOrWhiteSpace(r.AreaPuesto) && Conocidos.TryGetValue(n, out var area)) r.AreaPuesto = area;
+    }
+
+    async Task Agregar()
+    {
+        var s = new SalidaPersonal { Fecha = Dia, FechaCreacion = DateTime.Now, FechaModificacion = DateTime.Now };
+        Db!.Salidas.Add(s);
+        await Db.SaveChangesAsync();
+        Filas!.Add(s);
+    }
+
+    void Regreso(SalidaPersonal r) => r.HoraRegreso = TimeOnly.FromDateTime(DateTime.Now);
+
+    async Task Eliminar(SalidaPersonal r, int folio)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Eliminar el folio {folio} ({r.Colaborador})? No se puede deshacer.")) return;
+        Db!.Salidas.Remove(r);
+        await Db.SaveChangesAsync();
+        Filas!.Remove(r);
+    }
+
+    // Guarda después de cada acción, un evento a la vez.
+    async Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
+    {
+        await Turno.WaitAsync();
+        try
+        {
+            await callback.InvokeAsync(arg);
+            if (Db is not null && Filas is not null)
+            {
+                foreach (var r in Filas.Where(x => Db.Entry(x).State != EntityState.Detached))
+                {
+                    Avisos.Remove(r.Id);
+                    if (r.RegresoInvalido)
+                    {
+                        Avisos[r.Id] = "Regreso menor que salida; se borró.";
+                        r.HoraRegreso = null;
+                    }
+                    r.TiempoFueraMin = r.MinutosFuera;
+                    r.Evaluar();
+                }
+                var cambios = Db.ChangeTracker.Entries<SalidaPersonal>().Where(e => e.State == EntityState.Modified).ToList();
+                foreach (var e in cambios) e.Entity.FechaModificacion = DateTime.Now;
+                await Db.SaveChangesAsync();
+                foreach (var id in cambios.Select(e => e.Entity.Id).ToList()) await Retardos.RevisarAsync(id);
+                PorDictaminar = await Retardos.PendientesAsync(MiRol ??= (await AuthTask!).User.FindFirstValue(ClaimTypes.Role) ?? "");
+            }
+        }
+        finally { Turno.Release(); }
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync() { if (Db is not null) await Db.DisposeAsync(); }
+}

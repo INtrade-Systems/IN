@@ -1,0 +1,100 @@
+@page "/salidas/{Id:int}"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Evaluaciones.Models
+@using Evaluaciones.Services
+@using Microsoft.EntityFrameworkCore
+@implements IAsyncDisposable
+@implements IHandleEvent
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject IConfiguration Config
+
+<PageTitle>Salida del personal</PageTitle>
+<p class="volver"><a href="/salidas/dia/@S?.Fecha.ToString("yyyy-MM-dd")">← Regresar</a></p>
+
+<h1 class="titulo">Salida del personal</h1>
+
+@if (S is null)
+{
+    <p class="vacio">Cargando…</p>
+}
+else
+{
+<section class="panel">
+    <table class="t">
+        <tr><th>Folio</th><td>@Folio</td><th>Fecha</th><td><input type="date" @bind="S.Fecha" /></td></tr>
+        <tr><th>Nombre del colaborador</th><td><input data-solo="texto" maxlength="200" @bind="S.Colaborador" /></td><th>Área / puesto</th><td><input maxlength="200" @bind="S.AreaPuesto" /></td></tr>
+        <tr><th>Motivo de salida</th><td><input maxlength="100" @bind="S.Motivo" /></td><th>Detalle / destino</th><td><input maxlength="300" @bind="S.Detalle" /></td></tr>
+        <tr><th>Hora de salida</th><td><input type="time" @bind="S.HoraSalida" @bind:after="S.CalcularEstimada" /></td><th>Hora de regreso</th><td><input type="time" @bind="S.HoraRegreso" /></td></tr>
+        <tr><th>Hora estimada de regreso</th><td><input type="time" @bind="S.HoraEstimadaRegreso" @bind:after="S.CalcularSolicitado" /></td><th>Tiempo solicitado (min)</th><td><input type="number" min="1" max="600" step="1" @bind="S.TiempoSolicitadoMin" @bind:after="S.CalcularEstimada" /></td></tr>
+        <tr><th>Diferencia / estado</th><td colspan="3" style="@(S.EsExcedido(DateTime.Now) ? "color:#C62828;font-weight:700" : "")">@S.TextoEstado(DateTime.Now)</td></tr>
+        <tr><th>Tiempo fuera</th><td colspan="3"><b>@S.TiempoFuera</b> @if (!string.IsNullOrEmpty(Aviso)) { <span style="color:#A32D2D">@Aviso</span> }</td></tr>
+        <tr><th>Observaciones / registro RH</th><td colspan="3"><input maxlength="500" @bind="S.Observaciones" /></td></tr>
+    </table>
+    <p><button type="button" @onclick="RegresoAhora">Registrar regreso ahora</button></p>
+</section>
+<p class="acciones"><button type="button" class="peligro" @onclick="Eliminar">Eliminar salida</button></p>
+<p><button type="button" data-regresar="@("/salidas/dia/" + S.Fecha.ToString("yyyy-MM-dd"))">← Regresar</button></p>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    AppDbContext? Db;
+    SalidaPersonal? S;
+    int IdCargado;
+    int Folio;
+    string Aviso = "";
+    readonly SemaphoreSlim Turno = new(1, 1);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IdCargado == Id) return;
+        IdCargado = Id;
+        if (Db is not null) await Db.DisposeAsync();
+        Db = await Factory.CreateDbContextAsync();
+        var s = await Db.Salidas.FirstOrDefaultAsync(x => x.Id == Id);
+        if (s is null) { Nav.NavigateTo("/salidas/dia/" + S.Fecha.ToString("yyyy-MM-dd")); return; }
+        Folio = await Db.Salidas.CountAsync(x => x.Id <= s.Id);   // posición por orden de creación, sin huecos
+        S = s;
+    }
+
+    [Inject] RetardoService Retardos { get; set; } = default!;
+
+    void RegresoAhora() => S!.HoraRegreso = TimeOnly.FromDateTime(DateTime.Now);
+
+    async Task Eliminar()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Eliminar la salida con folio {Folio}? No se puede deshacer.")) return;
+        Db!.Salidas.Remove(S);
+        await Db.SaveChangesAsync();
+        Nav.NavigateTo("/salidas/dia/" + S.Fecha.ToString("yyyy-MM-dd"));
+    }
+
+    // Guarda después de cada acción del usuario.
+    async Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
+    {
+        await Turno.WaitAsync();   // un evento a la vez: el contexto de EF no admite operaciones simultáneas
+        try {
+        await callback.InvokeAsync(arg);
+        if (S is not null && Db is not null && Db.Entry(S).State != EntityState.Detached)
+        {
+            Aviso = "";
+            if (S.RegresoInvalido)
+            {
+                Aviso = "La hora de regreso no puede ser menor que la de salida; se borró.";
+                S.HoraRegreso = null;
+            }
+            S.TiempoFueraMin = S.MinutosFuera;
+            S.Evaluar();
+            S.FechaModificacion = DateTime.Now;
+            await Db.SaveChangesAsync();
+            await Retardos.RevisarAsync(S.Id);
+        }
+        } finally { Turno.Release(); }
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync() { if (Db is not null) await Db.DisposeAsync(); }
+}

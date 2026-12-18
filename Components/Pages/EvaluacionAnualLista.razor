@@ -1,0 +1,64 @@
+@page "/evaluacion-anual"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Evaluaciones anuales</PageTitle>
+<p class="volver"><a href="/">← Regresar</a></p>
+<div class="encabezado">
+    <h1 class="titulo">Evaluaciones anuales de desempeño</h1>
+    <button @onclick="Nueva" class="primario">+ Nueva evaluación</button>
+</div>
+
+<table class="t lista">
+    <tr><th>Colaborador</th><th>Puesto</th><th>Fecha de evaluación</th><th>Puntuación</th><th>Clasificación</th><th>Estado</th><th></th></tr>
+    @foreach (var e in Lista)
+    {
+        <tr>
+            <td>@(string.IsNullOrWhiteSpace(e.Colaborador) ? "(sin nombre)" : e.Colaborador)</td>
+            <td>@e.Puesto</td>
+            <td>@e.FechaEvaluacion.ToString("yyyy-MM-dd")</td>
+            <td>@(e.Terminada ? e.TotalFinal?.ToString("0.00") : e.Factores.Any(f => f.Calif.HasValue) ? e.PuntuacionTotal.ToString("0.00") : "")</td>
+            <td>@(e.Terminada ? e.ClasificacionFinal : e.Completa ? e.Clasificacion : "En captura")</td>
+            <td>@(e.Terminada ? EstadosFormato.Terminado : EstadosFormato.EnProceso)</td>
+            <td>
+                <a href="/evaluacion-anual/@e.Id" class="enlace">Abrir</a>
+                @if (e.Terminada) { <a href="/evaluacion-anual/@e.Id/pdf" target="_blank" download class="enlace">Descargar PDF</a> }
+                <button @onclick="() => Eliminar(e)" class="peligro">Eliminar</button>
+            </td>
+        </tr>
+    }
+</table>
+@if (!Lista.Any()) { <p class="vacio">Aún no hay evaluaciones. Crea la primera con “Nueva evaluación”.</p> }
+
+<p><button type="button" data-regresar="/">← Regresar</button></p>
+
+@code {
+    List<Evaluacion> Lista = new();
+
+    protected override async Task OnInitializedAsync() => await Cargar();
+
+    async Task Cargar()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        Lista = await db.Evaluaciones.AsNoTracking().Include(x => x.Factores).OrderByDescending(x => x.FechaEvaluacion).ToListAsync();
+    }
+
+    async Task Nueva()
+    {
+        // No se guarda nada hasta que se pulse Guardar dentro de la evaluación.
+        Nav.NavigateTo($"/evaluacion-anual/{Guid.NewGuid()}?nuevo=1");
+        await Task.CompletedTask;
+    }
+
+    async Task Eliminar(Evaluacion e)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Eliminar la evaluación de {(string.IsNullOrWhiteSpace(e.Colaborador) ? "(sin nombre)" : e.Colaborador)}? No se puede deshacer.")) return;
+        await using var db = await Factory.CreateDbContextAsync();
+        await db.Evaluaciones.Where(x => x.Id == e.Id).ExecuteDeleteAsync();
+        await Cargar();
+    }
+}

@@ -1,0 +1,7 @@
+@page "/dictamen-salarial"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+
+<PageTitle>Dictamen de revisión salarial</PageTitle>
+<ListaFormato Tipo="@TiposFormato.Dictamen" Codigo="FR-RH-004" Titulo="Dictamen de revisión salarial" Ruta="/dictamen-salarial"
+              Subtitulo="Uso exclusivo de Capital Humano, Administración y Finanzas, Dirección y Presidencia. La revisión por aniversario no garantiza incremento."
+              NuevoDatos="@((yo, area) => ((object)new DictamenDatos(), ""))" />

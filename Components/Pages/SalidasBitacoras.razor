@@ -1,0 +1,51 @@
+@page "/salidas/bitacoras"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+
+<PageTitle>Bitácoras anteriores</PageTitle>
+<p class="volver"><a href="/salidas">← Regresar</a></p>
+<h1 class="titulo">Bitácoras anteriores</h1>
+<p class="sub">Una bitácora por día. Elige una para verla.</p>
+
+<section class="panel">
+    @if (Dias is null)
+    {
+        <p class="vacio">Cargando…</p>
+    }
+    else if (Dias.Count == 0)
+    {
+        <p class="vacio">Aún no hay bitácoras anteriores.</p>
+    }
+    else
+    {
+        <ul style="list-style:none;padding:0;margin:0">
+            @foreach (var d in Dias)
+            {
+                <li style="margin:0 0 8px">
+                    <a class="enlace" href="/salidas/dia/@d.Fecha.ToString("yyyy-MM-dd")">Bitácora del @d.Fecha.ToString("dd/MM/yyyy")</a>
+                    <small>@d.Total @(d.Total == 1 ? "salida" : "salidas")</small>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+<p><button type="button" data-regresar="/salidas">← Regresar</button></p>
+
+@code {
+    record Dia(DateTime Fecha, int Total);
+    List<Dia>? Dias;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var hoy = DateTime.Today;
+        Dias = (await db.Salidas.AsNoTracking().Where(x => x.Fecha < hoy && x.EstatusSolicitud == "Aprobada")
+            .GroupBy(x => x.Fecha).Select(g => new { Fecha = g.Key, Total = g.Count() })
+            .OrderByDescending(x => x.Fecha).ToListAsync())
+            .Select(x => new Dia(x.Fecha, x.Total)).ToList();
+    }
+}

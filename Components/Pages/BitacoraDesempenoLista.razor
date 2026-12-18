@@ -1,0 +1,6 @@
+@page "/bitacora-desempeno"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+
+<PageTitle>Bitácora de desempeño anual</PageTitle>
+<ListaFormato Tipo="@TiposFormato.BitacoraDesempeno" Codigo="FR-RH-003" Titulo="Bitácora de desempeño anual" Ruta="/bitacora-desempeno"
+              NuevoDatos="@((yo, area) => ((object)new BitacoraDesempenoDatos(), ""))" />

@@ -1,0 +1,166 @@
+@page "/autoevaluacion/{Id:guid}"
+@implements IHandleEvent
+@attribute [Authorize]
+@inject FormatosService Fmt
+
+<PageTitle>Formato de autoevaluación</PageTitle>
+<p class="volver no-imp"><a href="/autoevaluacion">← Regresar</a></p>
+@if (D is null)
+{
+    <p class="fr-nota">@(Cargado ? "No tienes acceso a este registro o no existe." : "Cargando…")</p>
+}
+else
+{
+    <div class="formato">
+        <EncabezadoFormato Codigo="FR-RH-002" Titulo="Formato de autoevaluación" Nota="Aplicación: aniversario laboral." />
+        <fieldset disabled="@Terminado" class="fr-bloque">
+
+        <h2 class="fr-sec">01 · Datos del colaborador</h2>
+        <table class="fr-t fr-kv">
+            <tr><th>Nombre</th><td><ElegirEmpleado @bind-Value="Emp" Bloqueado="@(!yo.EsAprobador)" NombreAnterior="@D.Nombre" AlElegir="@(e => { D.Nombre = e.Nombre; if (D.Puesto == "") D.Puesto = e.AreaPuesto; })" /></td><th>Puesto</th><td><input @bind="D.Puesto" /></td></tr>
+            <tr><th>Área</th><td><input @bind="D.Area" /></td><th>Jefe inmediato</th><td><input data-solo="texto" @bind="D.JefeInmediato" /></td></tr>
+            <tr><th>Fecha de ingreso</th><td><input data-max="hoy" type="date" @bind="D.FechaIngreso" @bind:after="AutoFechas" /><small class="calc">@CalculosRH.Antiguedad(D.FechaIngreso)</small></td><th>Periodo evaluado</th><td><input data-solo="periodo" @bind="D.Periodo" placeholder="Ej. 2025-2026" /></td></tr>
+            <tr><th>Fecha de llenado</th><td><input type="date" @bind="D.FechaLlenado" @bind:after="AutoFechas" /></td><th>Aniversario</th><td><input type="date" @bind="D.Aniversario" /></td></tr>
+        </table>
+
+        <h2 class="fr-sec">02 · Propósito e instrucciones</h2>
+        <p>Este documento permite reflexionar sobre el desempeño durante el último año. Responda con objetividad y proporcione ejemplos concretos. La autoevaluación complementa la evaluación del jefe inmediato; no determina por sí sola un incremento salarial.</p>
+        <p class="fr-escala">Escala: 1 = Deficiente · 2 = Bajo · 3 = Satisfactorio · 4 = Muy bueno · 5 = Sobresaliente</p>
+
+        <h2 class="fr-sec">03 · Autoevaluación de competencias y resultados</h2>
+        <table class="fr-t">
+            <tr><th>Factor</th><th class="fr-c">Porcentaje</th><th class="fr-c">Mi calificación (1–5)</th><th class="fr-c">Puntos</th><th class="fr-c">Acumulado</th><th>Ejemplo o evidencia breve</th></tr>
+            @{ decimal acum = 0; }
+            @foreach (var f in D.Factores)
+            {
+                var pts = f.Calificacion is int cc ? cc * (decimal)f.Porcentaje / 5m : 0m; acum += pts;
+                <tr>
+                    <td>@f.Nombre</td><td class="fr-c">@f.Porcentaje%</td>
+                    <td class="fr-c"><input type="number" min="1" max="5" step="1" class="fr-num" @bind="f.Calificacion" @bind:event="oninput" @bind:after="Limitar" /></td>
+                    <td class="fr-c fr-calc">@(f.Calificacion is null ? "—" : pts.ToString("0.#"))</td>
+                    <td class="fr-c fr-calc">@acum.ToString("0.#") %</td>
+                    <td><textarea rows="2" @bind="f.Ejemplo"></textarea></td>
+                </tr>
+            }
+            <tr class="fr-total"><td colspan="2">Calificación orientativa (sobre 100)</td><td class="fr-c" colspan="4">@(D.Total is decimal t ? t.ToString("0.#") + " · " + CalculosRH.Clasificacion(t) : D.Factores.Sum(x => x.Calificacion is int c ? c * (decimal)x.Porcentaje / 5m : 0m).ToString("0.#") + " % acumulado (faltan factores por calificar)")</td></tr>
+            <tr class="no-imp"><td colspan="6"><div class="fr-barra"><i style="width:@(Math.Clamp(D.Factores.Sum(x => x.Calificacion is int c ? c * (decimal)x.Porcentaje / 5m : 0m), 0, 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></i></div></td></tr>
+        </table>
+        <p class="fr-escala">La calificación del colaborador es orientativa; RH y el jefe inmediato calcularán y contrastarán los resultados.</p>
+
+        <h2 class="fr-sec">04 · Logros y contribuciones del año</h2>
+        <p>¿Cuáles fueron sus tres principales logros? Indique resultados, indicadores, proyectos o beneficios para la empresa.</p>
+        @for (var i = 0; i < D.Logros.Count; i++)
+        {
+            var k = i;
+            <div class="fr-linea"><span>@(k + 1).</span><textarea rows="2" value="@D.Logros[k]" @onchange="e => D.Logros[k] = e.Value?.ToString() ?? string.Empty"></textarea></div>
+        }
+
+        <h2 class="fr-sec">05 · Retos y áreas de mejora</h2>
+        <p>¿Qué dificultades enfrentó, cómo las resolvió y qué necesita fortalecer?</p>
+        <textarea rows="4" @bind="D.Retos"></textarea>
+
+        <h2 class="fr-sec">06 · Desarrollo y evolución del puesto</h2>
+        <p>¿Qué nuevas habilidades, conocimientos, certificaciones o responsabilidades adquirió durante el periodo?</p>
+        <textarea rows="4" @bind="D.Habilidades"></textarea>
+        <p>¿Ha asumido actividades adicionales a las previstas en su puesto? Descríbalas y señale su impacto.</p>
+        <textarea rows="4" @bind="D.ActividadesAdicionales"></textarea>
+
+        <h2 class="fr-sec">07 · Colaboración y propuestas de mejora</h2>
+        <p>Describa una situación en la que haya apoyado a otras áreas o contribuido a resolver un problema.</p>
+        <textarea rows="3" @bind="D.Apoyo"></textarea>
+        <p>¿Qué mejora propone para su área o para INtrade?</p>
+        <textarea rows="3" @bind="D.MejoraPropuesta"></textarea>
+
+        <h2 class="fr-sec">08 · Objetivos para el siguiente año</h2>
+        <table class="fr-t">
+            <tr><th>Objetivo concreto</th><th>Indicador de éxito</th><th class="fr-c">Fecha estimada</th></tr>
+            @foreach (var o in D.Objetivos)
+            {
+                <tr><td><input @bind="o.Objetivo" /></td><td><input @bind="o.Indicador" /></td><td><input type="date" @bind="o.Fecha" /></td></tr>
+            }
+        </table>
+
+        <h2 class="fr-sec">09 · Expectativas de desarrollo</h2>
+        <p>¿Qué capacitación, herramientas, acompañamiento u oportunidades de crecimiento considera necesarios?</p>
+        <textarea rows="4" @bind="D.Capacitacion"></textarea>
+        <p>Comentarios adicionales que desee compartir durante su reunión de retroalimentación:</p>
+        <textarea rows="3" @bind="D.Comentarios"></textarea>
+
+        <h2 class="fr-sec">10 · Declaración y firma</h2>
+        <p>Declaro que la información proporcionada refleja mi percepción honesta del desempeño y resultados del periodo evaluado. Entiendo que este ejercicio no constituye solicitud aprobada ni garantía de incremento salarial.</p>
+        <table class="fr-t fr-kv">
+            <tr><th>Nombre y firma del colaborador</th><td><input data-solo="texto" @bind="D.FirmaNombre" /></td><th>Fecha</th><td><input type="date" @bind="D.FirmaFecha" /></td></tr>
+            <tr><th>Fecha de recepción por Capital Humano</th><td colspan="3"><input type="date" @bind="D.RecepcionRH" /></td></tr>
+        </table>
+        </fieldset>
+        <AccionesFormato OnGuardar="Guardar" Terminado="@Terminado" FechaTerminada="@FechaTerm" PuedeReabrir="@yo.EsAprobador" OnTerminar="Terminar" OnReabrir="Reabrir" Mensaje="@Mensaje" VolverA="/autoevaluacion" Ocupado="@Ocupado" Sucio="@Sucio" EsNuevo="@EsNuevo" RutaImprimir="@($"/autoevaluacion/{Id}/imprimir")" />
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    Yo yo = new(0, "", "", "");
+    AutoevaluacionDatos? D;
+    int? Emp;   // a quién pertenece (Usuario.Id)
+    bool Terminado;
+    DateTime? FechaTerm;
+
+    async Task Terminar()
+    {
+        if (Emp is null) { Mensaje = "Falta elegir al colaborador."; _guardado = true; return; }
+        await Guardar();
+        if (Sucio || EsNuevo) return;   // no se pudo guardar
+        try { await Fmt.CambiarEstado(Id, TiposFormato.Autoevaluacion, yo, true); Terminado = true; FechaTerm = DateTime.Now; Mensaje = "Terminado ✓"; }
+        catch (Exception ex) { Mensaje = ex.Message; }
+        _guardado = true;
+    }
+
+    async Task Reabrir()
+    {
+        try { await Fmt.CambiarEstado(Id, TiposFormato.Autoevaluacion, yo, false); Terminado = false; FechaTerm = null; Mensaje = "Reabierto"; }
+        catch (Exception ex) { Mensaje = ex.Message; }
+        _guardado = true;
+    }
+    bool Cargado, Ocupado;
+    string Mensaje = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        yo = Yo.De((await AuthTask!).User);
+        var o = await Fmt.Obtener<AutoevaluacionDatos>(Id, TiposFormato.Autoevaluacion, yo);
+        D = o?.Datos; Emp = o?.Reg.EmpleadoId; Terminado = o?.Reg.Terminado ?? false; FechaTerm = o?.Reg.FechaTerminada;
+        if (D is null && Nuevo == "1" && FormatosService.PuedeUsar(TiposFormato.Autoevaluacion, yo)) { D = new AutoevaluacionDatos { Nombre = yo.Nombre, Puesto = await Fmt.AreaPuesto(yo.Id) }; Emp = yo.Id; EsNuevo = true; }
+        Cargado = true;
+    }
+
+    void Limitar() { foreach (var f in D!.Factores) if (f.Calificacion is int c) f.Calificacion = Math.Clamp(c, 1, 5); }
+
+    void AutoFechas()
+    {
+        if (D!.FechaIngreso is null) return;
+        D.Aniversario = CalculosRH.Aniversario(D.FechaIngreso, D.FechaLlenado);
+        D.Periodo = CalculosRH.Periodo(D.Aniversario);
+    }
+
+    [SupplyParameterFromQuery(Name = "nuevo")] public string? Nuevo { get; set; }
+    bool EsNuevo, Sucio, _guardado;
+
+    // Marca "cambios sin guardar" tras cada acción; nada se guarda hasta pulsar Guardar.
+    async Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
+    {
+        _guardado = false;
+        await callback.InvokeAsync(arg);
+        if (!_guardado && D is not null) Sucio = true;
+        StateHasChanged();
+    }
+
+    async Task Guardar()
+    {
+        Ocupado = true; Mensaje = "";
+        try { if (EsNuevo) { await Fmt.Crear(TiposFormato.Autoevaluacion, yo, D!, D.Nombre, D.Periodo, Id, Emp); EsNuevo = false; } else await Fmt.Guardar(Id, TiposFormato.Autoevaluacion, yo, D!, D.Nombre, D.Periodo, Emp);
+            Sucio = false; _guardado = true; Mensaje = "Guardado ✓ " + DateTime.Now.ToString("HH:mm:ss"); }
+        catch (Exception ex) { Mensaje = ex.Message; }
+        finally { Ocupado = false; }
+    }
+}

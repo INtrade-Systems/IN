@@ -1,0 +1,80 @@
+@page "/salidas/solicitar"
+@attribute [Authorize]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject NotificacionService Notis
+@inject IConfiguration Config
+
+<PageTitle>Solicitar salida</PageTitle>
+<p class="volver"><a href="/mis-salidas">← Regresar</a></p>
+<h1 class="titulo">Solicitar salida</h1>
+<p class="sub">La solicitud llega a Recursos Humanos si dura @Limite minutos o menos, y a Dirección si dura más.</p>
+
+<section class="panel">
+    <table class="t">
+        <tr><th>Nombre del colaborador</th><td>@Nombre</td><th>Área / puesto</th><td><input maxlength="200" @bind="Area" /></td></tr>
+        <tr><th>Motivo de salida</th><td><input list="motivos" maxlength="100" @bind="Motivo" /></td><th>Detalle / destino</th><td><input maxlength="300" @bind="Detalle" /></td></tr>
+        <tr><th>Hora de salida</th><td><input type="time" @bind="HoraSalida" /></td><th>Tiempo solicitado (min)</th><td><input type="number" min="1" max="600" step="1" @bind="Minutos" /></td></tr>
+        <tr><th>Hora estimada de regreso</th><td>@(Estimada?.ToString("HH:mm"))</td><th>La autoriza</th><td>@(Minutos is int m && m > 0 ? (m <= Limite ? "Recursos Humanos" : "Dirección") : "")</td></tr>
+    </table>
+    <datalist id="motivos"><option value="Compra"></option><option value="Trámite"></option><option value="Cita médica"></option><option value="Carro"></option><option value="Personal"></option></datalist>
+    @if (Aviso != "") { <p class="error">@Aviso</p> }
+    <p class="acciones"><button type="button" class="primario" @onclick="Enviar" disabled="@Enviando">Enviar solicitud</button></p>
+</section>
+<p><button type="button" data-regresar="/mis-salidas">← Regresar</button></p>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    Yo Yo_ = new(0, "", "", "");
+    string Nombre = "", Area = "", Motivo = "", Detalle = "", Aviso = "";
+    TimeOnly? HoraSalida = TimeOnly.FromDateTime(DateTime.Now);
+    int? Minutos;
+    bool Enviando;
+    int Limite => Config.GetValue("Salidas:LimiteRhMin", 30);
+    TimeOnly? Estimada => HoraSalida is TimeOnly s && Minutos is int m && m > 0 ? s.AddMinutes(m) : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Yo_ = Yo.De((await AuthTask!).User);
+        Nombre = Yo_.Nombre;
+        await using var db = await Factory.CreateDbContextAsync();
+        Area = await db.Usuarios.Where(x => x.Id == Yo_.Id).Select(x => x.AreaPuesto).FirstOrDefaultAsync() ?? "";
+    }
+
+    async Task Enviar()
+    {
+        Aviso = "";
+        if (string.IsNullOrWhiteSpace(Motivo)) { Aviso = "Escribe el motivo de la salida."; return; }
+        if (HoraSalida is null) { Aviso = "Indica la hora de salida."; return; }
+        if (Minutos is not int m || m <= 0) { Aviso = "Indica cuántos minutos vas a estar fuera."; return; }
+        var rol = m <= Limite ? Roles.RH : Roles.Direccion;
+        // Si nadie más tiene ese rol (p. ej. quien pide es el único de RH), sube a Dirección y luego a Presidencia.
+        var aprobadores = (await Notis.UsuariosConRol(rol)).Where(x => x.Id != Yo_.Id).ToList();
+        foreach (var alterno in new[] { Roles.Direccion, Roles.Presidencia })
+        {
+            if (aprobadores.Count > 0) break;
+            rol = alterno;
+            aprobadores = (await Notis.UsuariosConRol(rol)).Where(x => x.Id != Yo_.Id).ToList();
+        }
+        if (aprobadores.Count == 0) { Aviso = "No hay otra persona de RH, Dirección o Presidencia que pueda autorizar tu salida."; return; }
+        Enviando = true;
+        try
+        {
+            var s = new SalidaPersonal
+            {
+                Fecha = DateTime.Today, Colaborador = Yo_.Nombre, AreaPuesto = Area.Trim(), Motivo = Motivo.Trim(), Detalle = Detalle.Trim(),
+                HoraSalida = HoraSalida, TiempoSolicitadoMin = m, HoraEstimadaRegreso = Estimada,
+                SolicitanteId = Yo_.Id, EstatusSolicitud = "Pendiente", AprobadorRol = rol,
+                FechaSolicitud = DateTime.Now, FechaCreacion = DateTime.Now, FechaModificacion = DateTime.Now,
+            };
+            await using (var db = await Factory.CreateDbContextAsync()) { db.Salidas.Add(s); await db.SaveChangesAsync(); }
+            await Notis.NotificarAsync(aprobadores, "Solicitud de permiso de salida",
+                $"{Yo_.Nombre} solicita permiso de salida: {s.Motivo}{(s.Detalle != "" ? " (" + s.Detalle + ")" : "")}. Sale a las {HoraSalida:HH:mm} por {m} min (regreso estimado {Estimada:HH:mm}).",
+                "/salidas/pendientes");
+            Nav.NavigateTo("/mis-salidas");
+        }
+        finally { Enviando = false; }
+    }
+}

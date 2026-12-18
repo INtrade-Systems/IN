@@ -1,0 +1,103 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthenticationStateProvider Auth
+@inject NotificacionService Notis
+@inject NavigationManager Nav
+@inject IConfiguration Cfg
+
+<div class="app@(EsFormato ? "" : " tema-app")">
+    <a class="saltar" href="#contenido">Saltar al contenido</a>
+    <header class="barra">
+        <a href="/" class="marca"><b>IN</b>trade <span>Recursos Humanos</span></a>
+        @if (Nombre != "")
+        {
+            <nav class="barra-der">
+                <span class="quien"><span class="quien-ini" aria-hidden="true">@Inicial</span><span class="quien-txt">@Nombre <small>@Rol</small></span></span>
+                <NavLink href="/directorio" class="nav-enlace" ActiveClass="activo">Directorio</NavLink>
+                <NavLink href="/notificaciones" class="nav-enlace nav-campana" ActiveClass="activo" title="Notificaciones" aria-label="@EtiquetaCampana">
+                    <span class="campana-ico" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                        @if (NoLeidas > 0)
+                        {
+                            <span class="nav-contador">@(NoLeidas > 99 ? "99+" : NoLeidas.ToString())</span>
+                        }
+                    </span>
+                    <span class="campana-txt">Notificaciones</span>
+                </NavLink>
+                @if (Rol == Roles.Administrador || Rol == Roles.RH || Rol == Roles.Direccion || Rol == Roles.Presidencia) { <NavLink href="/expedientes" class="nav-enlace" ActiveClass="activo">Expedientes</NavLink> }
+                @if (Rol == Roles.Administrador || Rol == Roles.RH || Rol == Roles.Direccion || Rol == Roles.Presidencia) { <NavLink href="/usuarios" class="nav-enlace" ActiveClass="activo">Usuarios</NavLink> }
+                <form method="post" action="/auth/logout"><button type="submit" class="nav-boton">Cerrar sesión</button></form>
+            </nav>
+        }
+    </header>
+    <main id="contenido">
+        <ErrorBoundary @ref="Limite">
+            <ChildContent>@Body</ChildContent>
+            <ErrorContent>
+                <div class="falla-pag">
+                    <h2>Esta pantalla tuvo un problema</h2>
+                    <p>El error quedó registrado para revisarlo. Puedes intentar de nuevo o volver al inicio.</p>
+                    <p><button type="button" class="primario" @onclick="Reintentar">Reintentar</button> <a href="/">Ir al inicio</a></p>
+                </div>
+            </ErrorContent>
+        </ErrorBoundary>
+    </main>
+    <footer class="pie-app no-imp">
+        <span>© @DateTime.Now.Year INtrade · Recursos Humanos</span>
+        <nav aria-label="Soporte">
+            @if (Cfg["App:CorreoSoporte"] is { Length: > 0 } soporte) { <a href="mailto:@soporte">Soporte</a> }
+        </nav>
+    </footer>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet style="display:none;background:#ffc;padding:6px;position:fixed;bottom:0;left:0;right:0">
+    Ocurrió un error. <a href="." class="reload">Recargar</a> <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    ErrorBoundary? Limite;
+    void Reintentar() => Limite?.Recover();
+    string Nombre = "", Rol = "";
+
+    // Los formatos (evaluación anual y hojas de la bitácora) llevan su propio diseño; el resto de la app usa la paleta de TrackIN.
+    bool EsFormato
+    {
+        get
+        {
+            var r = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
+            if (r.StartsWith("evaluacion-anual") || r.StartsWith("autoevaluacion") || r.StartsWith("bitacora-desempeno") || r.StartsWith("dictamen-salarial")) return true;
+            return r.StartsWith("salidas") && r != "salidas/solicitar" && r != "salidas/pendientes" && r != "salidas/retardos";
+        }
+    }
+    int UsuarioId, NoLeidas;
+    string Inicial => Nombre.Trim() is { Length: > 0 } n ? n[..1].ToUpperInvariant() : "?";
+    string EtiquetaCampana => NoLeidas > 0 ? $"Notificaciones, {NoLeidas} sin leer" : "Notificaciones";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var u = (await Auth.GetAuthenticationStateAsync()).User;
+        if (u.Identity?.IsAuthenticated == true)
+        {
+            Nombre = u.Identity.Name ?? "";
+            Rol = u.FindFirstValue(ClaimTypes.Role) ?? "";
+            int.TryParse(u.FindFirstValue(ClaimTypes.NameIdentifier), out UsuarioId);
+            await Contar();
+        }
+        Nav.LocationChanged += AlCambiar;
+    }
+
+    async Task Contar()
+    {
+        if (UsuarioId <= 0) return;
+        var ruta = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0];
+        if (ruta != "") await Notis.LimpiarPorEnlaceAsync(UsuarioId, ruta);   // entrar a la página que avisa borra su notificación
+        NoLeidas = await Notis.NoLeidas(UsuarioId);
+    }
+
+    async void AlCambiar(object? s, LocationChangedEventArgs e)
+    {
+        try { await InvokeAsync(() => Limite?.Recover()); await Contar(); await InvokeAsync(StateHasChanged); } catch { }
+    }
+
+    public void Dispose() => Nav.LocationChanged -= AlCambiar;
+}

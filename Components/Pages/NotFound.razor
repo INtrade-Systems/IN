@@ -1,0 +1,8 @@
+@page "/not-found"
+@layout MainLayout
+@inject NavigationManager Nav
+
+<PageTitle>Página no encontrada</PageTitle>
+<h1 class="titulo">Página no encontrada</h1>
+<p class="sub">La dirección que abriste no existe o ya no está disponible.</p>
+<p><button type="button" class="primario" @onclick="@(() => Nav.NavigateTo("/"))">Ir al inicio</button></p>

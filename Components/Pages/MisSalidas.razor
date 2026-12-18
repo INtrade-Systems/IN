@@ -1,0 +1,82 @@
+@page "/mis-salidas"
+@attribute [Authorize]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject RetardoService Retardos
+@inject IConfiguration Config
+
+<PageTitle>Mis solicitudes de salida</PageTitle>
+<p class="volver"><a href="/">← Regresar</a></p>
+<div class="encabezado">
+    <h1 class="titulo">Mis solicitudes de salida</h1>
+    <button type="button" class="primario" @onclick="@(() => Nav.NavigateTo("/salidas/solicitar"))">Solicitar salida</button>
+</div>
+
+<table class="t lista">
+    <tr><th>Fecha</th><th>Motivo de salida</th><th>Detalle / destino</th><th>Hora de salida</th><th>Tiempo solicitado</th><th>Autoriza</th><th>Estatus</th><th>Hora de regreso</th><th>Diferencia / estado</th></tr>
+    @foreach (var s in Lista)
+    {
+        <tr>
+            <td>@s.Fecha.ToString("dd/MM/yyyy")</td>
+            <td>@s.Motivo</td>
+            <td>@s.Detalle</td>
+            <td class="c">@s.HoraSalida?.ToString("HH:mm")</td>
+            <td class="c">@(s.TiempoSolicitadoMin is int m ? $"{m} min" : "")</td>
+            <td>@(s.AprobadorRol == "RH" ? "Recursos Humanos" : s.AprobadorRol == "Direccion" ? "Dirección" : s.AprobadorRol == "Presidencia" ? "Presidencia" : "")</td>
+            <td><span class="chip @Chip(s.EstatusSolicitud)">@s.EstatusSolicitud</span></td>
+            <td class="c">
+                @if (s.HoraRegreso is not null) { @s.HoraRegreso?.ToString("HH:mm") }
+                else if (s.EstatusSolicitud == "Aprobada" && s.HoraSalida is not null && s.Fecha.Date == DateTime.Today)
+                { <button type="button" class="primario" @onclick="() => YaRegrese(s)">Ya regresé</button> }
+            </td>
+            <td class="c">@if (s.EstatusSolicitud == "Aprobada" && s.TextoEstado(DateTime.Now) is { Length: > 0 } est) { <span class="chip @(s.EsExcedido(DateTime.Now) ? "mal" : s.Estado == "Fuera" ? "aviso" : "ok")">@est</span> }</td>
+        </tr>
+    }
+</table>
+@if (Aviso != "") { <p class="error">@Aviso</p> }
+@if (!Lista.Any()) { <p class="vacio">Aún no has solicitado ninguna salida.</p> }
+<p><button type="button" data-regresar="/">← Regresar</button></p>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    List<SalidaPersonal> Lista = new();
+    Yo Yo_ = new(0, "", "", "");
+    string Aviso = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Yo_ = Yo.De((await AuthTask!).User);
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        Lista = await db.Salidas.AsNoTracking().Where(x => x.SolicitanteId == Yo_.Id).OrderByDescending(x => x.Id).ToListAsync();
+    }
+
+    static string Chip(string e) => e switch { "Aprobada" => "ok", "Rechazada" => "mal", "Anulada" => "gris", _ => "aviso" };
+
+    /// Marca la hora actual del servidor como hora de regreso (no se puede escribir a mano).
+    async Task YaRegrese(SalidaPersonal fila)
+    {
+        Aviso = "";
+        await using (var db = await Factory.CreateDbContextAsync())
+        {
+            var r = await db.Salidas.FirstOrDefaultAsync(x => x.Id == fila.Id && x.SolicitanteId == Yo_.Id);
+            if (r is null || r.EstatusSolicitud != "Aprobada" || r.HoraRegreso is not null || r.HoraSalida is null)
+            { Aviso = "Esa salida ya no admite marcar regreso."; await Cargar(); return; }
+            var ahora = TimeOnly.FromDateTime(DateTime.Now);
+            if (ahora < r.HoraSalida) { Aviso = "La hora actual es anterior a tu hora de salida."; return; }
+            r.HoraRegreso = ahora;
+            r.TiempoFueraMin = r.MinutosFuera;
+            r.Evaluar();
+            r.FechaModificacion = DateTime.Now;
+            await db.SaveChangesAsync();
+        }
+        await Retardos.RevisarAsync(fila.Id);
+        await Cargar();
+    }
+}

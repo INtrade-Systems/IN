@@ -1,0 +1,12 @@
+<div class="fr-cab">
+    <div class="fr-marca"><b>IN</b>trade <span>|</span> Recursos Humanos</div>
+    <div class="fr-cod">Código: @Codigo<br />Versión: 01<br />Uso confidencial</div>
+</div>
+<h1 class="fr-titulo">@Titulo</h1>
+@if (!string.IsNullOrEmpty(Nota)) { <p class="fr-nota">@Nota</p> }
+
+@code {
+    [Parameter] public string Codigo { get; set; } = "";
+    [Parameter] public string Titulo { get; set; } = "";
+    [Parameter] public string? Nota { get; set; }
+}

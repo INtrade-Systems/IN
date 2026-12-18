@@ -1,0 +1,89 @@
+@page "/avisos"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Evaluaciones.Models
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject DifusionAvisos Difusion
+
+<PageTitle>Avisos</PageTitle>
+<p class="volver"><a href="/">← Regresar</a></p>
+<h1 class="titulo">Avisos para todo el personal</h1>
+<p class="sub">Lo que publiques aparece en la portada de todos.</p>
+
+<div class="tarjeta-form">
+    <label>Título <input maxlength="200" @bind="Titulo" @bind:event="oninput" /></label>
+    <label>Mensaje <textarea rows="4" maxlength="2000" @bind="Texto" @bind:event="oninput"></textarea></label>
+    <label class="casilla"><input type="checkbox" @bind="Fijo" /> Fijar arriba</label>
+    <button type="button" class="primario" @onclick="Publicar">Publicar aviso</button>
+    @if (Error != "") { <p class="error">@Error</p> }
+    @if (Enviado != "") { <p class="ok">@Enviado</p> }
+</div>
+
+<table class="t lista">
+    <tr><th>Fecha</th><th>Título</th><th>Publicó</th><th></th></tr>
+    @foreach (var a in Lista)
+    {
+        <tr>
+            <td>@a.Fecha.ToString("dd/MM/yyyy")</td>
+            <td>@(a.Fijo ? "📌 " : "")@a.Titulo</td>
+            <td>@a.AutorNombre</td>
+            <td class="acc">
+                @if (ConfirmarId == a.Id)
+                {
+                    <button type="button" class="peligro" @onclick="() => Borrar(a)">Sí, eliminar</button>
+                    <button type="button" @onclick="() => ConfirmarId = 0">Cancelar</button>
+                }
+                else { <button type="button" class="peligro" @onclick="() => ConfirmarId = a.Id">Eliminar</button> }
+            </td>
+        </tr>
+    }
+</table>
+@if (!Lista.Any()) { <p class="vacio">Aún no hay avisos publicados.</p> }
+<p><button type="button" data-regresar="/">← Regresar</button></p>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    Yo Yo_ = new(0, "", "", "");
+    string Titulo = "", Texto = "", Error = "", Enviado = "";
+    bool Fijo;
+    int ConfirmarId;
+    List<Aviso> Lista = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Yo_ = Yo.De((await AuthTask!).User);
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        Lista = await db.Avisos.AsNoTracking().OrderByDescending(x => x.Fecha).ToListAsync();
+    }
+
+    async Task Publicar()
+    {
+        Error = ""; Enviado = "";
+        if (Titulo.Trim() == "" || Texto.Trim() == "") { Error = "Escribe el título y el mensaje."; return; }
+        await using (var db = await Factory.CreateDbContextAsync())
+        {
+            var nuevo = new Aviso { Titulo = Titulo.Trim(), Texto = Texto.Trim(), Fijo = Fijo, Fecha = DateTime.Now, AutorId = Yo_.Id, AutorNombre = Yo_.Nombre };
+            db.Avisos.Add(nuevo);
+            await db.SaveChangesAsync();
+            Difusion.Enviar(nuevo);   // correo (Outlook) y Teams a todos, en segundo plano
+            Enviado = Difusion.TeamsConfigurado ? "Aviso publicado. Se está enviando por correo y por Teams a todo el personal." : "Aviso publicado. Se está enviando por correo a todo el personal (Teams aún no está configurado).";
+        }
+        Titulo = ""; Texto = ""; Fijo = false;
+        await Cargar();
+    }
+
+    async Task Borrar(Aviso a)
+    {
+        ConfirmarId = 0;
+        await using var db = await Factory.CreateDbContextAsync();
+        await db.Avisos.Where(x => x.Id == a.Id).ExecuteDeleteAsync();
+        await Cargar();
+    }
+}

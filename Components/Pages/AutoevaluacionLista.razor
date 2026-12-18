@@ -1,0 +1,7 @@
+@page "/autoevaluacion"
+@attribute [Authorize]
+
+<PageTitle>Autoevaluación anual</PageTitle>
+<ListaFormato Tipo="@TiposFormato.Autoevaluacion" Codigo="FR-RH-002" Titulo="Formato de autoevaluación" Ruta="/autoevaluacion"
+              Subtitulo="Aplicación: aniversario laboral. Cada colaborador llena la suya."
+              NuevoDatos="@((yo, area) => ((object)new AutoevaluacionDatos { Nombre = yo.Nombre, Puesto = area }, yo.Nombre))" />

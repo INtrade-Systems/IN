@@ -1,0 +1,56 @@
+@page "/registro"
+@layout LoginLayout
+@attribute [AllowAnonymous]
+@inject RegistroService Reg
+
+<PageTitle>Crear cuenta</PageTitle>
+
+@if (enviado)
+{
+    <EsperaConfirmacion Correo="@correo" Contrasena="@clave" />
+}
+else
+{
+    <h1 class="titulo">Crear cuenta</h1>
+    <p class="sub">Regístrate con tu correo de la empresa. Entrarás como empleado.</p>
+    <div class="tarjeta-acceso">
+        <label for="nombre">Nombre y apellido</label>
+        <input id="nombre" @bind="nombre" @bind:event="oninput" />
+        <label for="area">Área / puesto</label>
+        <input id="area" @bind="area" @bind:event="oninput" placeholder="Ej. Desarrollo de TI" />
+        <label for="correo">Correo</label>
+        <input id="correo" type="email" @bind="correo" @bind:event="oninput" placeholder="nombre@intradesystem.com" autocomplete="username" />
+        <label for="password">Contraseña <span class="nota">(mínimo 8 caracteres)</span></label>
+        <CampoClave Id="password" @bind-Value="clave" />
+        <label for="password2">Repite la contraseña</label>
+        <CampoClave Id="password2" @bind-Value="repetir" OnEnter="Enviar" />
+        @if (repetir.Length > 0)
+        {
+            @if (clave == repetir) { <p class="coincide">✓ Las contraseñas coinciden</p> }
+            else { <p class="no-coincide">✗ Las contraseñas no coinciden</p> }
+        }
+        @if (error is not null) { <p class="error" style="white-space:pre-line">@error</p> }
+        <button type="button" class="primario" disabled="@ocupado" @onclick="Enviar">@(ocupado ? "Enviando correo..." : "Registrarse")</button>
+        <p class="pie">¿Ya tienes cuenta? <a href="/login" class="enlace">Inicia sesión</a></p>
+    </div>
+}
+
+@code {
+    string nombre = "", area = "", correo = "", clave = "", repetir = "";
+    string? error;
+    bool ocupado, enviado;
+
+    async Task Enviar()
+    {
+        if (ocupado) return;
+        ocupado = true; error = null;
+        try
+        {
+            correo = RegistroService.Normalizar(correo);
+            await Reg.Registrar(nombre, area, correo, clave, repetir);
+            enviado = true;
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { ocupado = false; }
+    }
+}

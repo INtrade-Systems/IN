@@ -1,0 +1,12 @@
+bin/
+obj/
+.vs/
+*.user
+# Configuración y secretos de cada entorno (no se suben)
+appsettings.Production.json
+appsettings.*.local.json
+# Respaldos de la base de datos
+*.bak
+Respaldos/
+# Datos y registros locales (traen nombres y correos)
+App_Data/

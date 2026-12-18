@@ -1,0 +1,124 @@
+@page "/salidas/pendientes"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject NotificacionService Notis
+
+<PageTitle>Solicitudes pendientes</PageTitle>
+<p class="volver"><a href="/salidas">← Regresar</a></p>
+<h1 class="titulo">Solicitudes de salida pendientes</h1>
+<p class="sub">@(Todo ? "Como " + (Yo_.Rol == Roles.Presidencia ? "Presidencia" : "administrador") + " puedes ver, autorizar o anular cualquier solicitud." : Yo_.Rol == Roles.RH ? "Recursos Humanos autoriza salidas de hasta " + Limite + " minutos." : "Dirección autoriza salidas de más de " + Limite + " minutos.")</p>
+
+<table class="t lista">
+    <tr><th>Fecha</th><th>Colaborador</th><th>Área / puesto</th><th>Motivo de salida</th><th>Detalle / destino</th><th>Hora de salida</th><th>Tiempo solicitado</th><th>Regreso estimado</th><th></th></tr>
+    @foreach (var s in Lista)
+    {
+        <tr>
+            <td>@s.Fecha.ToString("dd/MM/yyyy")</td>
+            <td>@s.Colaborador</td>
+            <td>@s.AreaPuesto</td>
+            <td>@s.Motivo</td>
+            <td>@s.Detalle</td>
+            <td class="c">@s.HoraSalida?.ToString("HH:mm")</td>
+            <td class="c">@s.TiempoSolicitadoMin min</td>
+            <td class="c">@s.HoraEstimadaRegreso?.ToString("HH:mm")</td>
+            <td class="acc">
+                @if (s.SolicitanteId == Yo_.Id) { <small>Tu propia solicitud: la debe resolver otra persona</small> }
+                else
+                {
+                    <button type="button" class="primario" @onclick="() => Resolver(s, true)">Aprobar</button>
+                    <button type="button" class="peligro" @onclick="() => Resolver(s, false)">Rechazar</button>
+                }
+            </td>
+        </tr>
+    }
+</table>
+@if (!Lista.Any()) { <p class="vacio">No hay solicitudes pendientes.</p> }
+@if (Vigentes.Any())
+{
+    <h2 class="titulo" style="font-size:18px">Aprobadas sin regreso registrado</h2>
+    <table class="t lista">
+        <tr><th>Fecha</th><th>Colaborador</th><th>Motivo de salida</th><th>Hora de salida</th><th>Tiempo solicitado</th><th></th></tr>
+        @foreach (var s in Vigentes)
+        {
+            <tr>
+                <td>@s.Fecha.ToString("dd/MM/yyyy")</td><td>@s.Colaborador</td><td>@s.Motivo</td>
+                <td class="c">@s.HoraSalida?.ToString("HH:mm")</td><td class="c">@s.TiempoSolicitadoMin min</td>
+                <td class="acc"><button type="button" class="peligro" @onclick="() => Anular(s)">Anular</button></td>
+            </tr>
+        }
+    </table>
+}
+@if (Aviso != "") { <p class="error">@Aviso</p> }
+<p><button type="button" data-regresar="/salidas">← Regresar</button></p>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    [Inject] IConfiguration Config { get; set; } = default!;
+    Yo Yo_ = new(0, "", "", "");
+    List<SalidaPersonal> Lista = new();
+    List<SalidaPersonal> Vigentes = new();
+    bool Todo => Yo_.Rol is Roles.Administrador or Roles.Presidencia;
+    string Aviso = "";
+    int Limite => Config.GetValue("Salidas:LimiteRhMin", 30);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Yo_ = Yo.De((await AuthTask!).User);
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        Lista = await db.Salidas.AsNoTracking().Where(x => x.EstatusSolicitud == "Pendiente" && (Todo || x.AprobadorRol == Yo_.Rol)).OrderBy(x => x.Id).ToListAsync();
+        Vigentes = Todo ? await db.Salidas.AsNoTracking().Where(x => x.EstatusSolicitud == "Aprobada" && x.SolicitanteId != null && x.HoraRegreso == null).OrderBy(x => x.Id).ToListAsync() : new();
+    }
+
+    async Task Resolver(SalidaPersonal fila, bool aprobar)
+    {
+        Aviso = "";
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿{(aprobar ? "Aprobar" : "Rechazar")} la salida de {fila.Colaborador}?")) return;
+        Usuario? solicitante = null;
+        await using (var db = await Factory.CreateDbContextAsync())
+        {
+            var s = await db.Salidas.FirstOrDefaultAsync(x => x.Id == fila.Id);
+            if (s is null || s.EstatusSolicitud != "Pendiente" || (!Todo && s.AprobadorRol != Yo_.Rol) || s.SolicitanteId == Yo_.Id)
+            { Aviso = "Esa solicitud ya fue resuelta o no te corresponde."; await Cargar(); return; }
+            s.EstatusSolicitud = aprobar ? "Aprobada" : "Rechazada";
+            s.ResueltaPorId = Yo_.Id;
+            s.FechaResolucion = DateTime.Now;
+            s.FechaModificacion = DateTime.Now;
+            await db.SaveChangesAsync();
+            solicitante = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.SolicitanteId);
+        }
+        if (solicitante is not null)
+            await Notis.NotificarAsync(new[] { solicitante }, aprobar ? "Salida aprobada" : "Salida rechazada",
+                $"Tu solicitud de salida del {fila.Fecha:dd/MM/yyyy} ({fila.Motivo}, {fila.TiempoSolicitadoMin} min) fue {(aprobar ? "aprobada" : "rechazada")} por {Yo_.Nombre}.",
+                "/mis-salidas");
+        await Cargar();
+    }
+
+    async Task Anular(SalidaPersonal fila)
+    {
+        Aviso = "";
+        if (!Todo) return;
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Anular la salida aprobada de {fila.Colaborador}?")) return;
+        Usuario? solicitante = null;
+        await using (var db = await Factory.CreateDbContextAsync())
+        {
+            var s = await db.Salidas.FirstOrDefaultAsync(x => x.Id == fila.Id);
+            if (s is null || s.EstatusSolicitud != "Aprobada") { Aviso = "Esa solicitud ya cambió."; await Cargar(); return; }
+            s.EstatusSolicitud = "Anulada"; s.ResueltaPorId = Yo_.Id; s.FechaResolucion = DateTime.Now; s.FechaModificacion = DateTime.Now;
+            await db.SaveChangesAsync();
+            solicitante = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.SolicitanteId);
+        }
+        if (solicitante is not null)
+            await Notis.NotificarAsync(new[] { solicitante }, "Salida anulada",
+                $"Tu salida del {fila.Fecha:dd/MM/yyyy} ({fila.Motivo}) fue anulada por {Yo_.Nombre}.", "/mis-salidas");
+        await Cargar();
+    }
+}

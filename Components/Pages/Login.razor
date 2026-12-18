@@ -1,0 +1,41 @@
+@page "/login"
+@layout LoginLayout
+@attribute [AllowAnonymous]
+
+<PageTitle>Iniciar sesión</PageTitle>
+<h1 class="titulo">Iniciar sesión</h1>
+<p class="sub">Entra con tu correo de la empresa.</p>
+
+<div class="tarjeta-acceso">
+    <form method="post" action="/auth/login">
+        <input type="hidden" name="regresar" value="@(Regresar ?? ReturnUrl)" />
+        <label for="correo">Correo</label>
+        <input id="correo" type="email" name="correo" placeholder="nombre@intradesystem.com" required autocomplete="username" />
+        <label for="password">Contraseña</label>
+        <div class="clave">
+            <input id="password" type="password" name="password" required autocomplete="current-password" />
+            <button type="button" class="ojo" aria-label="Mostrar contraseña" onclick="var i=document.getElementById('password');var v=i.type==='password';i.type=v?'text':'password';this.textContent=v?'Ocultar':'Ver';this.setAttribute('aria-label',v?'Ocultar contraseña':'Mostrar contraseña')">Ver</button>
+        </div>
+        @if (Error == "1")
+        {
+            <p class="error">Correo o contraseña incorrectos.</p>
+            @if (Quedan is > 0 and <= 3) { <p class="advertencia">Advertencia: te @(Quedan == 1 ? "queda 1 intento" : "quedan " + Quedan + " intentos") antes de que tu cuenta se bloquee 15 minutos.</p> }
+        }
+        @if (Error == "3") { <p class="error">Demasiados intentos fallidos. Tu cuenta está bloqueada por seguridad; vuelve a intentar en @(Minutos > 0 ? Minutos : 15) min o usa «¿Olvidaste tu contraseña?».</p> }
+        @if (Error == "2") { <p class="error">Tu cuenta está desactivada. Habla con el administrador.</p> }
+        @if (Pendiente == "3") { <p class="aviso">¡Cuenta habilitada! Ya puedes iniciar sesión.</p> }
+        @if (Pendiente == "4") { <p class="aviso">Contraseña actualizada. Ya puedes iniciar sesión.</p> }
+        <button type="submit" class="primario">Entrar</button>
+    </form>
+    <a href="/registro" class="boton-sec">Registrarse</a>
+    <p class="pie"><a href="/restablecer" class="enlace">¿Olvidaste tu contraseña?</a></p>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public int Quedan { get; set; }
+    [SupplyParameterFromQuery(Name = "m")] public int Minutos { get; set; }
+    [SupplyParameterFromQuery] public string? Pendiente { get; set; }
+    [SupplyParameterFromQuery] public string? Regresar { get; set; }
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+}

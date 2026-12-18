@@ -1,0 +1,111 @@
+@page "/usuarios"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject Evaluaciones.Services.RespaldoService Respaldo
+
+<PageTitle>Usuarios</PageTitle>
+<p class="volver"><a href="/">← Regresar</a></p>
+<h1 class="titulo">Usuarios</h1>
+<p class="sub">Las cuentas se crean cuando cada persona se registra y confirma su correo. Aquí se administran las cuentas.</p>
+@if (Aviso != "") { <p class="aviso">@Aviso</p> }
+<table class="t lista">
+    <tr><th>Nombre</th><th>Correo</th><th>Área / puesto</th><th>Rol</th><th>Estado</th><th></th></tr>
+    @foreach (var u in Lista)
+    {
+        <tr>
+            <td>@u.Nombre</td><td>@u.Correo</td><td>@u.AreaPuesto</td>
+            <td>
+                <select disabled="@(!SoyAdmin)" value="@u.Rol" @onchange="e => CambiarRol(u, e.Value?.ToString() ?? u.Rol)">
+                    <option value="Empleado">Empleado</option><option value="RH">RH</option><option value="Direccion">Dirección</option><option value="Presidencia">Presidencia</option>@if (SoyAdmin || u.Rol == Roles.Administrador) { <option value="Administrador">Administrador</option> }
+                </select>
+            </td>
+            <td class="c">@(u.BloqueadoHasta > DateTime.Now ? "Bloqueado" : u.Activo ? "Activo" : "Inactivo")</td>
+            <td class="acc">
+                @if (u.BloqueadoHasta > DateTime.Now) { <button type="button" @onclick="() => Desbloquear(u)">Desbloquear</button> }
+                @if (ConfirmarId == u.Id)
+                {
+                    <span class="confirma">¿Eliminar a @u.Nombre?</span>
+                    <button type="button" class="peligro" @onclick="() => Eliminar(u)">Sí, eliminar</button>
+                    <button type="button" @onclick="() => ConfirmarId = 0">Cancelar</button>
+                }
+                else
+                {
+                    <button type="button" class="peligro" @onclick="() => { Aviso = string.Empty; ConfirmarId = u.Id; }">Eliminar</button>
+                }
+            </td>
+        </tr>
+    }
+</table>
+@if (SoyAdmin)
+{
+    <div class="respaldo @(Respaldo.UltimoOk ? "" : "respaldo-mal")">
+        <b>Respaldo de la base de datos</b>
+        <span>@Respaldo.Estado</span>
+        <button type="button" disabled="@Respaldando" @onclick="RespaldarAhora">@(Respaldando ? "Respaldando…" : "Respaldar ahora")</button>
+    </div>
+}
+<p><button type="button" data-regresar="/">← Regresar</button></p>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    int YoId;
+    bool SoyAdmin;
+    List<Usuario> Lista = new();
+    string Aviso = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var yo = Yo.De((await AuthTask!).User);
+        YoId = yo.Id; SoyAdmin = yo.Rol == Roles.Administrador;
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        Lista = await db.Usuarios.AsNoTracking().OrderBy(x => x.Nombre).ToListAsync();
+    }
+
+    async Task CambiarRol(Usuario u, string rol)
+    {
+        Aviso = "";
+        if (u.Id == YoId) { Aviso = "No puedes cambiar tu propio rol."; await Cargar(); return; }
+        if (!SoyAdmin && (rol == Roles.Administrador || u.Rol == Roles.Administrador)) { Aviso = "Solo un administrador puede asignar o cambiar ese rol."; await Cargar(); return; }
+        await using var db = await Factory.CreateDbContextAsync();
+        await db.Usuarios.Where(x => x.Id == u.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Rol, rol));
+        await Cargar();
+    }
+
+    int ConfirmarId;
+    bool Respaldando;
+
+    async Task RespaldarAhora()
+    {
+        Respaldando = true; StateHasChanged();
+        await Respaldo.RespaldarAsync("manual");
+        Respaldando = false;
+    }
+
+    async Task Desbloquear(Usuario u)
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        await db.Usuarios.Where(x => x.Id == u.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.BloqueadoHasta, (DateTime?)null).SetProperty(x => x.IntentosFallidos, 0));
+        Aviso = "Cuenta desbloqueada: " + u.Nombre + ".";
+        await Cargar();
+    }
+
+    async Task Eliminar(Usuario u)
+    {
+        Aviso = ""; ConfirmarId = 0;
+        if (u.Id == YoId) { Aviso = "No puedes eliminarte a ti mismo."; return; }
+        if (!SoyAdmin && u.Rol == Roles.Administrador) { Aviso = "Solo un administrador puede eliminar a otro administrador."; return; }
+        await using var db = await Factory.CreateDbContextAsync();
+        await db.Notificaciones.Where(x => x.UsuarioId == u.Id).ExecuteDeleteAsync();
+        await db.Usuarios.Where(x => x.Id == u.Id).ExecuteDeleteAsync();
+        Aviso = "Usuario eliminado: " + u.Nombre + ".";
+        await Cargar();
+    }
+}

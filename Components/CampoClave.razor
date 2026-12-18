@@ -1,0 +1,15 @@
+<div class="clave">
+    <input id="@Id" type="@(ver ? "text" : "password")" value="@Value" autocomplete="@Autocomplete"
+           @oninput="@(async e => await ValueChanged.InvokeAsync(e.Value?.ToString() ?? ""))"
+           @onkeydown="@(async e => { if (e.Key == "Enter" && OnEnter.HasDelegate) await OnEnter.InvokeAsync(); })" />
+    <button type="button" class="ojo" tabindex="-1" aria-label="@(ver ? "Ocultar contraseña" : "Mostrar contraseña")" @onclick="() => ver = !ver">@(ver ? "Ocultar" : "Ver")</button>
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public EventCallback OnEnter { get; set; }
+    [Parameter] public string Autocomplete { get; set; } = "new-password";
+    bool ver;
+}

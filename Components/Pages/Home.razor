@@ -1,0 +1,89 @@
+@page "/"
+@attribute [Authorize]
+@using Evaluaciones.Services
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+
+<PageTitle>Inicio</PageTitle>
+
+<h1 class="titulo">Hola, @Primer</h1>
+<p class="sub">Bienvenido al portal de Recursos Humanos.</p>
+
+<div class="seccion-cab">
+    <h2 class="seccion">Avisos</h2>
+    @if (Yo_?.EsAprobador == true) { <a href="/avisos" class="boton-sec">Publicar aviso</a> }
+</div>
+@if (Avisos.Count == 0) { <p class="vacio">No hay avisos por ahora.</p> }
+@foreach (var a in Avisos)
+{
+    <article class="aviso-card@(a.Fijo ? " fijo" : "")">
+        <h3>@(a.Fijo ? "📌 " : "")@a.Titulo</h3>
+        <p>@a.Texto</p>
+        <div class="aviso-pie">
+            <small>@a.AutorNombre · @a.Fecha.ToString("dd/MM/yyyy")</small>
+            @if (Yo_ is not null && a.AutorId == Yo_.Id)
+            {
+                @if (ConfirmarId == a.Id)
+                {
+                    <span class="acc-aviso">
+                        <span class="confirma">¿Eliminar este aviso?</span>
+                        <button type="button" class="peligro" @onclick="() => Eliminar(a)">Sí, eliminar</button>
+                        <button type="button" @onclick="() => ConfirmarId = 0">Cancelar</button>
+                    </span>
+                }
+                else { <button type="button" class="peligro" @onclick="() => ConfirmarId = a.Id">Eliminar</button> }
+            }
+        </div>
+    </article>
+}
+
+<h2 class="seccion">Formatos de Recursos Humanos</h2>
+<p class="sub">Elige un formato para capturarlo y generar su PDF.</p>
+
+<div class="catalogo">
+    @foreach (var f in Visibles)
+    {
+        <a href="@Ruta(f)" class="ficha">
+            <div class="hoja" aria-hidden="true">
+                <div class="hoja-cab"><span><b>IN</b>trade RH</span><em>@f.Codigo</em></div>
+                <div class="hoja-tit">@f.Titulo</div>
+                @foreach (var sec in f.Vista ?? new[] { "Datos generales", "Detalle" })
+                {
+                    <div class="hoja-sec">@sec</div>
+                    <div class="hoja-tabla"><i></i><i></i><i></i><i></i></div>
+                }
+            </div>
+            <h2>@f.Titulo</h2>
+            <small>@(f.Codigo == "" ? f.Area : f.Codigo + " · " + f.Area)</small>
+            <p>@f.Descripcion</p>
+        </a>
+    }
+</div>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    Yo? Yo_;
+    int ConfirmarId;
+    List<Evaluaciones.Models.Aviso> Avisos = new();
+    string Primer => (Yo_?.Nombre ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+    IEnumerable<FormatoInfo> Visibles => CatalogoFormatos.Todos.Where(f => f.Roles is null || (Yo_ is not null && f.Roles.Contains(Yo_.Rol)));
+    // Los empleados no ven la hoja del día: ven sus solicitudes.
+    string Ruta(FormatoInfo f) => f.Ruta == "/salidas" && Yo_?.EsAprobador != true ? "/mis-salidas" : f.Ruta;
+
+    async Task Eliminar(Evaluaciones.Models.Aviso a)
+    {
+        ConfirmarId = 0;
+        if (Yo_ is null || a.AutorId != Yo_.Id) return;
+        await using var db = await Factory.CreateDbContextAsync();
+        await db.Avisos.Where(x => x.Id == a.Id && x.AutorId == Yo_.Id).ExecuteDeleteAsync();
+        Avisos = await db.Avisos.AsNoTracking().OrderByDescending(x => x.Fijo).ThenByDescending(x => x.Fecha).Take(5).ToListAsync();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Yo_ = Yo.De((await AuthTask!).User);
+        await using var db = await Factory.CreateDbContextAsync();
+        Avisos = await db.Avisos.AsNoTracking().OrderByDescending(x => x.Fijo).ThenByDescending(x => x.Fecha).Take(5).ToListAsync();
+    }
+}

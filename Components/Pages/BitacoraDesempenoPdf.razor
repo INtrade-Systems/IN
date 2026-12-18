@@ -1,0 +1,120 @@
+@page "/bitacora-desempeno/{Id:guid}/imprimir"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@layout PdfLayout
+@inject FormatosService Fmt
+
+<PageTitle>FR-RH-003 @D?.General.Colaborador</PageTitle>
+<link rel="stylesheet" href="/css/hoja-imp.css" />
+
+@if (!Cargado)
+{
+    <p>Cargando...</p>
+}
+else if (D is null)
+{
+    <p>No disponible.</p>
+}
+else
+{
+    <div class="pdf f11">
+        <div class="barra">
+            <button onclick="window.print()">Imprimir / guardar como PDF</button>
+            <a href="/bitacora-desempeno/@Id" data-regresar="/bitacora-desempeno/@Id">← Regresar</a>
+        </div>
+        <div class="pagina m003">
+            <h1 class="az">BITÁCORA DE DESEMPEÑO ANUAL</h1>
+            <p>Objetivo: registrar periódicamente avances, evidencias y compromisos para evitar que la evaluación anual se base exclusivamente en hechos recientes.</p>
+
+            <div class="sec az">1. Datos generales</div>
+            <table>
+                <tr><th>Dato</th><th>Información</th><th>Dato</th><th>Información</th></tr>
+                <tr><td>Colaborador</td><td>@D.General.Colaborador</td><td>Puesto</td><td>@D.General.Puesto</td></tr>
+                <tr><td>Departamento</td><td>@D.General.Departamento</td><td>Jefe inmediato</td><td>@D.General.JefeInmediato</td></tr>
+                <tr><td>Fecha de ingreso</td><td>@F(D.General.FechaIngreso)</td><td>Aniversario</td><td>@F(D.General.Aniversario)</td></tr>
+                <tr><td>Periodo evaluado</td><td>@D.General.Periodo</td><td>Fecha de elaboración</td><td>@F(D.General.FechaElaboracion)</td></tr>
+            </table>
+
+            <div class="sec az" style="margin-top:14px">2. Seguimiento trimestral</div>
+            <table>
+                <colgroup><col style="width:11%"><col style="width:28%"><col style="width:26%"><col style="width:15%"><col style="width:20%"></colgroup>
+                <tr><th>Trimestre / fecha</th><th>Objetivos y avances</th><th>Evidencia / indicador</th><th>Desviaciones</th><th>Responsable</th></tr>
+                @foreach (var t in D.Trimestres)
+                {
+                    <tr><td class="c alto">@t.Etiqueta@if (t.Fecha is not null) { <br /><span class="p8">@F(t.Fecha)</span> }</td><td class="alto pre">@t.Avances</td><td class="alto pre">@t.Evidencia</td><td class="alto pre">@t.Desviaciones</td><td class="alto pre">@t.Responsable</td></tr>
+                }
+            </table>
+        </div>
+
+        <div class="pagina m003">
+            <div class="sec az" style="margin-top:0">3. Evaluación periódica</div>
+            <p>Escala: 1 = Deficiente | 2 = Requiere mejora | 3 = Aceptable | 4 = Bueno | 5 = Excelente.</p>
+            <table>
+                <tr><th>Aspecto</th><th>T1</th><th>T2</th><th>T3</th><th>T4</th></tr>
+                @foreach (var a in D.Aspectos)
+                {
+                    <tr><td>@a.Nombre</td><td class="c">@a.T1</td><td class="c">@a.T2</td><td class="c">@a.T3</td><td class="c">@a.T4</td></tr>
+                }
+            </table>
+
+            <div class="sec az" style="margin-top:14px">4. Incidencias, reconocimientos y acontecimientos relevantes</div>
+            <table>
+                <tr><th>Fecha</th><th>Hecho verificable</th><th>Impacto</th><th>Acción / seguimiento</th></tr>
+                @foreach (var i in D.Incidencias)
+                {
+                    <tr>
+                        <td class="p8">@(i.Fecha is null ? "________" : F(i.Fecha))</td>
+                        <td class="p8 pre">@(string.IsNullOrWhiteSpace(i.Hecho) ? "________________________" : i.Hecho)</td>
+                        <td class="p8 pre">@(string.IsNullOrWhiteSpace(i.Impacto) ? "____________" : i.Impacto)</td>
+                        <td class="p8 pre">@(string.IsNullOrWhiteSpace(i.Accion) ? "_________________" : i.Accion)</td>
+                    </tr>
+                }
+            </table>
+
+            <div class="sec az" style="margin-top:14px">5. Fortalezas y áreas de oportunidad observadas</div>
+            <div class="ren" style="--n:3">@D.Fortalezas</div>
+        </div>
+
+        <div class="pagina m003">
+            <div class="sec az" style="margin-top:0">6. Compromisos de seguimiento</div>
+            <table>
+                <tr><th>Acción acordada</th><th>Responsable</th><th>Fecha</th><th>Estado</th></tr>
+                @foreach (var c in D.Compromisos)
+                {
+                    <tr>
+                        <td class="pre">@c.Accion</td><td class="pre">@c.Responsable</td><td class="c">@F(c.Fecha)</td>
+                        <td class="p8"><span class="sym">@Marca(c.Cumplido == true)</span> Cumplido <span class="sym">@Marca(c.Cumplido == false)</span> Pendiente</td>
+                    </tr>
+                }
+            </table>
+
+            <div class="sec az" style="margin-top:22px">7. Resumen para evaluación anual</div>
+            <div class="ren" style="--n:3">@D.Resumen</div>
+
+            <div class="sec az" style="margin-top:22px">8. Validación</div>
+            <table>
+                <tr><th>Cargo</th><th>Nombre</th><th>Firma</th><th>Fecha</th></tr>
+                @foreach (var v in D.Validaciones)
+                {
+                    <tr><td>@v.Cargo</td><td>@v.Nombre</td><td></td><td class="c">@F(v.Fecha)</td></tr>
+                }
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    BitacoraDesempenoDatos? D;
+    bool Cargado;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var yo = Yo.De((await AuthTask!).User);
+        var o = await Fmt.Obtener<BitacoraDesempenoDatos>(Id, TiposFormato.BitacoraDesempeno, yo);
+        D = o?.Datos; Cargado = true;
+    }
+
+    static string F(DateTime? d) => d?.ToString("dd/MM/yyyy") ?? "";
+    static string Marca(bool b) => b ? "☒" : "☐";
+}

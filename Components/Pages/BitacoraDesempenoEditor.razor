@@ -1,0 +1,207 @@
+@page "/bitacora-desempeno/{Id:guid}"
+@implements IHandleEvent
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@inject FormatosService Fmt
+
+<PageTitle>Bitácora de desempeño anual</PageTitle>
+<p class="volver no-imp"><a href="/bitacora-desempeno">← Regresar</a></p>
+@if (D is null)
+{
+    <p class="fr-nota">@(Cargado ? "No tienes acceso a este registro o no existe." : "Cargando…")</p>
+}
+else
+{
+    <div class="formato">
+        <EncabezadoFormato Codigo="FR-RH-003" Titulo="Bitácora de desempeño anual" Nota="Objetivo: registrar periódicamente avances, evidencias y compromisos para evitar que la evaluación anual se base exclusivamente en hechos recientes." />
+        <fieldset disabled="@Terminado" class="fr-bloque">
+
+        <h2 class="fr-sec">1. Datos generales</h2>
+        <table class="fr-t fr-kv">
+            <tr><th>Colaborador</th><td><ElegirEmpleado @bind-Value="Emp" NombreAnterior="@D.General.Colaborador" AlElegir="@(e => { D.General.Colaborador = e.Nombre; if (D.General.Puesto == "") D.General.Puesto = e.AreaPuesto; })" /></td><th>Puesto</th><td><input @bind="D.General.Puesto" /></td></tr>
+            <tr><th>Departamento</th><td><input @bind="D.General.Departamento" /></td><th>Jefe inmediato</th><td><input data-solo="texto" @bind="D.General.JefeInmediato" /></td></tr>
+            <tr><th>Fecha de ingreso</th><td><input data-max="hoy" type="date" @bind="D.General.FechaIngreso" @bind:after="AutoFechas" /><small class="calc">@CalculosRH.Antiguedad(D.General.FechaIngreso)</small></td><th>Aniversario</th><td><input type="date" @bind="D.General.Aniversario" /></td></tr>
+            <tr><th>Periodo evaluado</th><td><input data-solo="periodo" @bind="D.General.Periodo" placeholder="Ej. 2025-2026" /></td><th>Fecha de elaboración</th><td><input type="date" @bind="D.General.FechaElaboracion" @bind:after="AutoFechas" /></td></tr>
+        </table>
+
+        <h2 class="fr-sec">2. Seguimiento trimestral</h2>
+        <table class="fr-t">
+            <tr><th>Trimestre / fecha</th><th>Objetivos y avances</th><th>Evidencia / indicador</th><th>Desviaciones</th><th>Responsable</th></tr>
+            @foreach (var t in D.Trimestres)
+            {
+                <tr>
+                    <td><b>@t.Etiqueta</b><br /><input type="date" @bind="t.Fecha" /></td>
+                    <td><textarea rows="3" @bind="t.Avances"></textarea></td>
+                    <td><textarea rows="3" @bind="t.Evidencia"></textarea></td>
+                    <td><textarea rows="3" @bind="t.Desviaciones"></textarea></td>
+                    <td><input data-solo="texto" @bind="t.Responsable" /></td>
+                </tr>
+            }
+        </table>
+
+        <h2 class="fr-sec">3. Evaluación periódica</h2>
+        <p class="fr-escala">Escala: 1 = Deficiente · 2 = Requiere mejora · 3 = Aceptable · 4 = Bueno · 5 = Excelente.</p>
+        <table class="fr-t">
+            <tr><th>Aspecto</th><th class="fr-c">T1</th><th class="fr-c">T2</th><th class="fr-c">T3</th><th class="fr-c">T4</th><th class="fr-c">Promedio</th><th class="fr-c">Aporte</th><th class="fr-c">Acumulado</th></tr>
+            @{ decimal acum = 0; }
+            @foreach (var a in D.Aspectos)
+            {
+                var aporte = Aporte(a); acum += aporte;
+                <tr>
+                    <td>@a.Nombre</td>
+                    <td class="fr-c"><input type="number" min="1" max="5" step="1" class="fr-num" @bind="a.T1" @bind:event="oninput" @bind:after="Limitar" /></td>
+                    <td class="fr-c"><input type="number" min="1" max="5" step="1" class="fr-num" @bind="a.T2" @bind:event="oninput" @bind:after="Limitar" /></td>
+                    <td class="fr-c"><input type="number" min="1" max="5" step="1" class="fr-num" @bind="a.T3" @bind:event="oninput" @bind:after="Limitar" /></td>
+                    <td class="fr-c"><input type="number" min="1" max="5" step="1" class="fr-num" @bind="a.T4" @bind:event="oninput" @bind:after="Limitar" /></td>
+                    <td class="fr-c fr-calc">@Prom(a.T1, a.T2, a.T3, a.T4)</td>
+                    <td class="fr-c fr-calc">@aporte.ToString("0.#")</td>
+                    <td class="fr-c fr-calc">@acum.ToString("0.#") %</td>
+                </tr>
+            }
+            <tr class="fr-total">
+                <td>Promedio</td>
+                <td class="fr-c">@Prom(D.Aspectos.Select(x => x.T1))</td><td class="fr-c">@Prom(D.Aspectos.Select(x => x.T2))</td>
+                <td class="fr-c">@Prom(D.Aspectos.Select(x => x.T3))</td><td class="fr-c">@Prom(D.Aspectos.Select(x => x.T4))</td>
+                <td class="fr-c">@Prom(D.Aspectos.SelectMany(x => new[] { x.T1, x.T2, x.T3, x.T4 }))@General100</td>
+                <td class="fr-c" colspan="2">@D.Aspectos.Sum(Aporte).ToString("0.#") % acumulado</td>
+            </tr>
+        </table>
+
+        <h2 class="fr-sec">4. Incidencias, reconocimientos y acontecimientos relevantes</h2>
+        <table class="fr-t">
+            <tr><th>Fecha</th><th>Hecho verificable</th><th>Impacto</th><th>Acción / seguimiento</th></tr>
+            @foreach (var x in D.Incidencias)
+            {
+                <tr><td><input type="date" @bind="x.Fecha" /></td><td><input @bind="x.Hecho" /></td><td><input @bind="x.Impacto" /></td><td><input @bind="x.Accion" /></td></tr>
+            }
+        </table>
+
+        <h2 class="fr-sec">5. Fortalezas y áreas de oportunidad observadas</h2>
+        <textarea rows="4" @bind="D.Fortalezas"></textarea>
+
+        <h2 class="fr-sec">6. Compromisos de seguimiento</h2>
+        <table class="fr-t">
+            <tr><th>Acción acordada</th><th>Responsable</th><th>Fecha</th><th>Estado</th></tr>
+            @foreach (var c in D.Compromisos)
+            {
+                <tr>
+                    <td><input @bind="c.Accion" /></td><td><input data-solo="texto" @bind="c.Responsable" /></td><td><input type="date" @bind="c.Fecha" /></td>
+                    <td>
+                        <label><input type="radio" name="@("comp" + D.Compromisos.IndexOf(c))" checked="@(c.Cumplido == true)" @onchange="() => c.Cumplido = true" /> Cumplido</label>
+                        <label><input type="radio" name="@("comp" + D.Compromisos.IndexOf(c))" checked="@(c.Cumplido == false)" @onchange="() => c.Cumplido = false" /> Pendiente</label>
+                    </td>
+                </tr>
+            }
+        </table>
+
+        <h2 class="fr-sec">7. Resumen para evaluación anual</h2>
+        <textarea rows="4" @bind="D.Resumen"></textarea>
+
+        <h2 class="fr-sec">8. Validación</h2>
+        <table class="fr-t">
+            <tr><th>Cargo</th><th>Nombre</th><th>Fecha</th></tr>
+            @foreach (var v in D.Validaciones)
+            {
+                <tr><td>@v.Cargo</td><td><input data-solo="texto" @bind="v.Nombre" /></td><td><input type="date" @bind="v.Fecha" /></td></tr>
+            }
+        </table>
+        </fieldset>
+        <AccionesFormato OnGuardar="Guardar" Terminado="@Terminado" FechaTerminada="@FechaTerm" PuedeReabrir="@yo.EsAprobador" OnTerminar="Terminar" OnReabrir="Reabrir" Mensaje="@Mensaje" VolverA="/bitacora-desempeno" Ocupado="@Ocupado" Sucio="@Sucio" EsNuevo="@EsNuevo" RutaImprimir="@($"/bitacora-desempeno/{Id}/imprimir")" />
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    Yo yo = new(0, "", "", "");
+    BitacoraDesempenoDatos? D;
+    int? Emp;   // a quién pertenece (Usuario.Id)
+    bool Terminado;
+    DateTime? FechaTerm;
+
+    async Task Terminar()
+    {
+        if (Emp is null) { Mensaje = "Falta elegir al colaborador."; _guardado = true; return; }
+        await Guardar();
+        if (Sucio || EsNuevo) return;   // no se pudo guardar
+        try { await Fmt.CambiarEstado(Id, TiposFormato.BitacoraDesempeno, yo, true); Terminado = true; FechaTerm = DateTime.Now; Mensaje = "Terminado ✓"; }
+        catch (Exception ex) { Mensaje = ex.Message; }
+        _guardado = true;
+    }
+
+    async Task Reabrir()
+    {
+        try { await Fmt.CambiarEstado(Id, TiposFormato.BitacoraDesempeno, yo, false); Terminado = false; FechaTerm = null; Mensaje = "Reabierto"; }
+        catch (Exception ex) { Mensaje = ex.Message; }
+        _guardado = true;
+    }
+    bool Cargado, Ocupado;
+    string Mensaje = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        yo = Yo.De((await AuthTask!).User);
+        var o = await Fmt.Obtener<BitacoraDesempenoDatos>(Id, TiposFormato.BitacoraDesempeno, yo);
+        D = o?.Datos; Emp = o?.Reg.EmpleadoId; Terminado = o?.Reg.Terminado ?? false; FechaTerm = o?.Reg.FechaTerminada;
+        if (D is null && Nuevo == "1" && FormatosService.PuedeUsar(TiposFormato.BitacoraDesempeno, yo)) { D = new BitacoraDesempenoDatos(); EsNuevo = true; }
+        Cargado = true;
+    }
+
+    void Limitar()
+    {
+        foreach (var a in D!.Aspectos)
+        {
+            if (a.T1 is int x1) a.T1 = Math.Clamp(x1, 1, 5); if (a.T2 is int x2) a.T2 = Math.Clamp(x2, 1, 5);
+            if (a.T3 is int x3) a.T3 = Math.Clamp(x3, 1, 5); if (a.T4 is int x4) a.T4 = Math.Clamp(x4, 1, 5);
+        }
+    }
+
+    void AutoFechas()
+    {
+        if (D!.General.FechaIngreso is null) return;
+        D.General.Aniversario = CalculosRH.Aniversario(D.General.FechaIngreso, D.General.FechaElaboracion);
+        D.General.Periodo = CalculosRH.Periodo(D.General.Aniversario);
+    }
+
+    /// Puntos que aporta un aspecto al 100 %: su promedio (1–5) × 20, repartido entre los aspectos.
+    decimal Aporte(AspectoBit a)
+    {
+        var l = new[] { a.T1, a.T2, a.T3, a.T4 }.Where(x => x is >= 1 and <= 5).Select(x => (decimal)x!.Value).ToList();
+        return l.Count == 0 ? 0m : l.Average() * 20m / D!.Aspectos.Count;
+    }
+
+    static string Prom(params int?[] v) => Prom((IEnumerable<int?>)v);
+    static string Prom(IEnumerable<int?> v)
+    {
+        var l = v.Where(x => x is >= 1 and <= 5).Select(x => x!.Value).ToList();
+        return l.Count == 0 ? "—" : l.Average().ToString("0.0");
+    }
+    string General100
+    {
+        get
+        {
+            var l = D!.Aspectos.SelectMany(x => new[] { x.T1, x.T2, x.T3, x.T4 }).Where(x => x is >= 1 and <= 5).Select(x => x!.Value).ToList();
+            return l.Count == 0 ? "" : " (" + (l.Average() * 20).ToString("0") + "/100)";
+        }
+    }
+
+    [SupplyParameterFromQuery(Name = "nuevo")] public string? Nuevo { get; set; }
+    bool EsNuevo, Sucio, _guardado;
+
+    // Marca "cambios sin guardar" tras cada acción; nada se guarda hasta pulsar Guardar.
+    async Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
+    {
+        _guardado = false;
+        await callback.InvokeAsync(arg);
+        if (!_guardado && D is not null) Sucio = true;
+        StateHasChanged();
+    }
+
+    async Task Guardar()
+    {
+        Ocupado = true; Mensaje = "";
+        try { if (EsNuevo) { await Fmt.Crear(TiposFormato.BitacoraDesempeno, yo, D!, D.General.Colaborador, D.General.Periodo, Id, Emp); EsNuevo = false; } else await Fmt.Guardar(Id, TiposFormato.BitacoraDesempeno, yo, D!, D.General.Colaborador, D.General.Periodo, Emp);
+            Sucio = false; _guardado = true; Mensaje = "Guardado ✓ " + DateTime.Now.ToString("HH:mm:ss"); }
+        catch (Exception ex) { Mensaje = ex.Message; }
+        finally { Ocupado = false; }
+    }
+}

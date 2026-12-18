@@ -1,0 +1,18 @@
+@page "/Error"
+@attribute [AllowAnonymous]
+@using System.Diagnostics
+
+<PageTitle>Ocurrió un error</PageTitle>
+<div class="app"><main>
+    <h1 class="titulo">Ocurrió un error</h1>
+    <p class="sub">No pudimos completar tu solicitud. Intenta de nuevo; si el problema continúa, avisa a Soporte con la hora en que ocurrió.</p>
+    @if (ShowRequestId) { <p><small>Referencia: <code>@RequestId</code></small></p> }
+    <p><a href="/" class="boton-sec">Ir al inicio</a></p>
+</main></div>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+    protected override void OnInitialized() => RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

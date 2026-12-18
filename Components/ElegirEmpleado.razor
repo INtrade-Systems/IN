@@ -1,0 +1,41 @@
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<Evaluaciones.Data.AppDbContext> Factory
+
+<select class="elegir-empleado" value="@(Value?.ToString() ?? "")" @onchange="Cambiar" disabled="@Bloqueado">
+    <option value="">— Elige al colaborador —</option>
+    @foreach (var u in Lista)
+    {
+        <option value="@u.Id" selected="@(u.Id == Value)">@u.Nombre</option>
+    }
+</select>
+@if (Value is null && !string.IsNullOrWhiteSpace(NombreAnterior))
+{
+    <small class="calc">Escrito antes como "@NombreAnterior"; elígelo de la lista.</small>
+}
+
+@code {
+    public record Empleado(int Id, string Nombre, string AreaPuesto);
+
+    [Parameter] public int? Value { get; set; }
+    [Parameter] public EventCallback<int?> ValueChanged { get; set; }
+    /// <summary>Se avisa al elegir, para copiar nombre y puesto al formato.</summary>
+    [Parameter] public EventCallback<Empleado> AlElegir { get; set; }
+    [Parameter] public bool Bloqueado { get; set; }
+    [Parameter] public string? NombreAnterior { get; set; }
+
+    List<Empleado> Lista = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        Lista = await db.Usuarios.AsNoTracking().Where(u => u.Activo || u.Id == Value)
+            .OrderBy(u => u.Nombre).Select(u => new Empleado(u.Id, u.Nombre, u.AreaPuesto)).ToListAsync();
+    }
+
+    async Task Cambiar(ChangeEventArgs e)
+    {
+        int? id = int.TryParse(e.Value?.ToString(), out var n) ? n : null;
+        await ValueChanged.InvokeAsync(id);
+        if (Lista.FirstOrDefault(x => x.Id == id) is { } emp) await AlElegir.InvokeAsync(emp);
+    }
+}

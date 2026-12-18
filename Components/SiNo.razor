@@ -1,0 +1,12 @@
+<span class="sino">
+    <label><input type="radio" name="@Nombre" checked="@(Value == true)" @onchange="() => Cambiar(true)" /> Sí</label>
+    <label><input type="radio" name="@Nombre" checked="@(Value == false)" @onchange="() => Cambiar(false)" /> No</label>
+</span>
+
+@code {
+    static int n;
+    [Parameter] public bool? Value { get; set; }
+    [Parameter] public EventCallback<bool?> ValueChanged { get; set; }
+    readonly string Nombre = "sn" + Interlocked.Increment(ref n);
+    Task Cambiar(bool v) => ValueChanged.InvokeAsync(v);
+}

@@ -1,0 +1,121 @@
+@page "/dictamen-salarial/{Id:guid}/imprimir"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@layout PdfLayout
+@inject FormatosService Fmt
+
+<PageTitle>FR-RH-004 @D?.General.Colaborador</PageTitle>
+<link rel="stylesheet" href="/css/hoja-imp.css" />
+
+@if (!Cargado)
+{
+    <p>Cargando...</p>
+}
+else if (D is null)
+{
+    <p>No disponible.</p>
+}
+else
+{
+    <div class="pdf f11">
+        <div class="barra">
+            <button onclick="window.print()">Imprimir / guardar como PDF</button>
+            <a href="/dictamen-salarial/@Id" data-regresar="/dictamen-salarial/@Id">← Regresar</a>
+        </div>
+        <div class="pagina m004">
+            <h1 class="az">DICTAMEN DE REVISIÓN SALARIAL</h1>
+            <p style="margin-top:14px">Uso exclusivo de Capital Humano, Administración y Finanzas, Dirección y Presidencia. La revisión por aniversario no garantiza incremento.</p>
+
+            <div class="sec az" style="margin-top:14px">1. Datos generales</div>
+            <table>
+                <tr><th>Dato</th><th>Información</th><th>Dato</th><th>Información</th></tr>
+                <tr><td>Colaborador</td><td>@D.General.Colaborador</td><td>Puesto</td><td>@D.General.Puesto</td></tr>
+                <tr><td>Departamento</td><td>@D.General.Departamento</td><td>Jefe inmediato</td><td>@D.General.JefeInmediato</td></tr>
+                <tr><td>Fecha de ingreso</td><td>@F(D.General.FechaIngreso)</td><td>Aniversario</td><td>@F(D.General.Aniversario)</td></tr>
+                <tr><td>Periodo evaluado</td><td>@D.General.Periodo</td><td>Fecha de elaboración</td><td>@F(D.General.FechaElaboracion)</td></tr>
+            </table>
+
+            <div class="sec az" style="margin-top:14px">2. Documentación revisada</div>
+            <table>
+                <colgroup><col style="width:25%"><col style="width:16%"><col style="width:15%"><col style="width:44%"></colgroup>
+                <tr><th>Documento</th><th>Sí</th><th>No</th><th>Observaciones</th></tr>
+                @foreach (var d in D.Documentos)
+                {
+                    <tr><td>@ComoWord(d.Documento)</td><td class="c sym">@Marca(d.Si == true)</td><td class="c sym">@Marca(d.Si == false)</td><td class="pre">@d.Observaciones</td></tr>
+                }
+            </table>
+        </div>
+
+        <div class="pagina m004">
+            <div class="sec az" style="margin-top:0">3. Resumen de resultados</div>
+            <table>
+                <tr><th>Elemento</th><th>Resultado</th></tr>
+                <tr><td>Calificación anual /100</td><td>@D.Calificacion</td></tr>
+                <tr><td>Clasificación</td><td>@D.Clasificacion</td></tr>
+                <tr><td>Principales logros</td><td class="pre">@D.Logros</td></tr>
+                <tr><td>Áreas de oportunidad</td><td class="pre">@D.AreasOportunidad</td></tr>
+                <tr><td>Recomendación del jefe inmediato</td><td class="pre">@D.RecomendacionJefe</td></tr>
+            </table>
+
+            <div class="sec az" style="margin-top:14px">4. Análisis salarial y equidad</div>
+            <table>
+                <tr><th>Concepto</th><th>Dato</th><th>Concepto</th><th>Dato</th></tr>
+                <tr><td>Sueldo actual (indicar periodicidad)</td><td>@(D.SueldoActual is null ? "$" : M(D.SueldoActual) + " " + (string.IsNullOrWhiteSpace(D.Periodicidad) ? "Mensual" : D.Periodicidad))</td><td>Fecha último ajuste</td><td>@F(D.FechaUltimoAjuste)</td></tr>
+                <tr><td>Banda salarial del puesto</td><td>@(D.BandaMin is null && D.BandaMax is null ? D.Banda : M(D.BandaMin) + " a " + M(D.BandaMax))</td><td>Posición en banda</td><td>@(D.PosicionBandaCalc != "" ? D.PosicionBandaCalc : D.PosicionBanda)</td></tr>
+                <tr><td>Ajustes previos del periodo</td><td>@D.AjustesPrevios</td><td>Equidad interna revisada</td><td class="c"><span class="sym">@Marca(D.EquidadRevisada == true)</span> Sí <span class="sym">@Marca(D.EquidadRevisada == false)</span> No</td></tr>
+                <tr><td>Presupuesto disponible</td><td class="c"><span class="sym">@Marca(D.PresupuestoDisponible == true)</span> Sí <span class="sym">@Marca(D.PresupuestoDisponible == false)</span> No</td><td>Responsabilidades adicionales</td><td class="c"><span class="sym">@Marca(D.ResponsabilidadesAdicionales == true)</span> Sí <span class="sym">@Marca(D.ResponsabilidadesAdicionales == false)</span> No</td></tr>
+            </table>
+
+            <div class="sec az" style="margin-top:14px">5. Propuesta económica</div>
+            <table>
+                <tr><th>Concepto</th><th>Importe / porcentaje</th></tr>
+                <tr><td>Incremento propuesto (%)</td><td>@(D.IncrementoPct is decimal p ? p.ToString("0.##") + " %" : "")</td></tr>
+                <tr><td>Incremento por periodo ($)</td><td>@M(D.IncrementoPeriodo)</td></tr>
+                <tr><td>Nuevo sueldo propuesto ($)</td><td>@M(D.NuevoSueldo)</td></tr>
+                <tr><td>Costo anual adicional estimado ($)</td><td>@M(D.CostoAnualCalc)</td></tr>
+                <tr><td>Fecha efectiva propuesta</td><td>@F(D.FechaEfectiva)</td></tr>
+            </table>
+        </div>
+
+        <div class="pagina m004">
+            <div class="sec az" style="margin-top:0">6. Justificación técnica y financiera</div>
+            <div class="ren" style="--n:3">@D.Justificacion</div>
+
+            <div class="sec az" style="margin-top:22px">7. Recomendación del dictamen</div>
+            <p><span class="sym">@Marca(D.Recomendacion == "Recomendar")</span> Recomendar incremento &nbsp; <span class="sym">@Marca(D.Recomendacion == "NoRecomendar")</span> No recomendar incremento &nbsp; <span class="sym">@Marca(D.Recomendacion == "Posponer")</span> Posponer decisión y revaluar en @(D.MesesRevaluar?.ToString() ?? "____") meses</p>
+            <p>Motivos y condiciones:</p>
+            <div class="ren" style="--n:2">@D.Motivos</div>
+
+            <div class="sec az" style="margin-top:22px">8. Validación de propuesta</div>
+            <table>
+                <tr><th>Cargo</th><th>Nombre</th><th>Firma</th><th>Fecha</th></tr>
+                @foreach (var v in D.Validaciones)
+                {
+                    <tr><td>@v.Cargo</td><td>@v.Nombre</td><td></td><td class="c">@F(v.Fecha)</td></tr>
+                }
+            </table>
+            <p style="margin-top:14px">Este dictamen es una propuesta y requiere resolución expresa de Presidencia. Los ajustes obligatorios por ley o contrato se tramitan por separado.</p>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    DictamenDatos? D;
+    bool Cargado;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var yo = Yo.De((await AuthTask!).User);
+        var o = await Fmt.Obtener<DictamenDatos>(Id, TiposFormato.Dictamen, yo);
+        D = o?.Datos; Cargado = true;
+    }
+
+    static string F(DateTime? d) => d?.ToString("dd/MM/yyyy") ?? "";
+    static string M(decimal? m) => m?.ToString("C2", new System.Globalization.CultureInfo("es-MX")) ?? "";
+    static string Marca(bool b) => b ? "☒" : "☐";
+
+    // En papel los documentos llevan el código del Word original (los datos guardados conservan FR-RH-00X).
+    static string ComoWord(string doc) => doc
+        .Replace("(FR-RH-002)", "(FOR-008)").Replace("(FR-RH-001)", "(FOR-009)").Replace("(FR-RH-003)", "(FOR-010)");
+}

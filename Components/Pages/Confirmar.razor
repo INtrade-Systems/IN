@@ -1,0 +1,31 @@
+@page "/confirmar"
+@layout LoginLayout
+@attribute [AllowAnonymous]
+@inject RegistroService Registro
+
+<PageTitle>Habilitar cuenta</PageTitle>
+<div class="tarjeta-acceso" style="text-align:center">
+    @if (ok is null) { <p>Verificando…</p> }
+    else if (ok == true)
+    {
+        <div style="font-size:42px">✅</div>
+        <h2>¡Tu cuenta está habilitada!</h2>
+        <p>Si dejaste la pantalla de registro abierta, entrará sola. Si no, inicia sesión.</p>
+        <a href="/login?pendiente=3" class="enlace">Iniciar sesión</a>
+    }
+    else
+    {
+        <div style="font-size:42px">⚠️</div>
+        <h2>No se pudo habilitar la cuenta</h2>
+        <p>El enlace venció o no es válido. En la pantalla de registro pide que te reenvíen el correo.</p>
+        <a href="/login" class="enlace">Iniciar sesión</a>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? C { get; set; }
+    [SupplyParameterFromQuery] public string? K { get; set; }
+    bool? ok;
+
+    protected override async Task OnInitializedAsync() => ok = await Registro.Confirmar(C ?? "", K);
+}

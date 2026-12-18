@@ -1,0 +1,294 @@
+@page "/evaluacion-anual/{Id:guid}"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@implements IAsyncDisposable
+@implements IHandleEvent
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+
+<PageTitle>Evaluación Anual de Desempeño</PageTitle>
+
+<p class="volver"><a href="/evaluacion-anual">← Regresar</a></p>
+<div class="cod">
+    Código: FR-RH-001<br />
+    Versión: 01<br />
+    Uso confidencial<br />
+    Periodicidad: aniversario laboral
+</div>
+<h1 class="titulo">Evaluación anual de desempeño</h1>
+
+@if (E is null)
+{
+    <p class="vacio">Cargando…</p>
+}
+else
+{
+<div class="resumen">
+    <div class="r-punt"><span class="r-num">@E.PuntuacionTotal.ToString("0.00")</span><span class="r-de">/ 100</span></div>
+    <div class="r-clas"><b>@E.Clasificacion</b><small>@E.Factores.Count(f => f.Calif.HasValue) de @E.Factores.Count factores calificados</small></div>
+    <div class="r-barra"><i style="width:@(Math.Clamp(E.PuntuacionTotal, 0, 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></i></div>
+</div>
+<fieldset disabled="@E.Terminada" style="border:0;padding:0;margin:0;min-width:0">
+<section class="panel">
+<h4>01 Datos generales</h4>
+<table class="t">
+    <tr><th>Colaborador</th><td><ElegirEmpleado @bind-Value="E.EmpleadoId" NombreAnterior="@E.Colaborador" AlElegir="@(e => { E.Colaborador = e.Nombre; if (E.Puesto == "") E.Puesto = e.AreaPuesto; })" /></td><th>Puesto</th><td><input @bind="E.Puesto" /></td></tr>
+    <tr><th>Departamento</th><td><input @bind="E.Departamento" /></td><th>Jefe inmediato</th><td><input data-solo="texto" @bind="E.JefeInmediato" /></td></tr>
+    <tr><th>Fecha de ingreso</th><td><input data-max="hoy" type="date" @bind="E.FechaIngreso" /></td><th>Aniversario laboral</th><td>@E.Aniversario?.ToString("yyyy-MM-dd")</td></tr>
+    <tr><th>Periodo evaluado</th><td>@(E.PeriodoDesde is null ? "" : $"{E.PeriodoDesde:yyyy-MM-dd} al {E.PeriodoHasta:yyyy-MM-dd}")</td><th>Fecha de evaluación</th><td><input type="date" @bind="E.FechaEvaluacion" /></td></tr>
+</table>
+
+</section>
+<section class="panel">
+<h4>03 Evaluación de desempeño</h4>
+<table class="t">
+    <tr><th>Factor</th><th>Porcentaje</th><th>Indicadores a considerar</th><th>Calif. 1–5</th><th>Puntos</th><th>Acumulado</th></tr>
+    @{ decimal acum = 0; }
+    @foreach (var f in E.Factores)
+    {
+        acum += f.Calif.HasValue ? f.Puntos : 0;
+        <tr>
+            <td><input @bind="f.Nombre" /></td>
+            <td><input type="number" min="0" max="100" step="any" style="width:84px" @bind="f.Peso" @bind:event="oninput" />%</td>
+            <td><input @bind="f.Indicadores" size="45" /></td>
+            <td>
+                <select @bind="f.Calif">
+                    <option value=""></option>
+                    @for (int n = 1; n <= 5; n++) { <option value="@n">@n · @Escala[n]</option> }
+                </select>
+            </td>
+            <td>@(f.Calif.HasValue ? f.Puntos.ToString("0.00") : "")</td>
+            <td class="acum">@(acum.ToString("0.##")) %</td>
+        </tr>
+    }
+    <tr>
+        <th>RESULTADO TOTAL</th>
+        <th>@E.PesoTotal%</th>
+        <th style="color:red">@(E.PesoTotal != 100 ? "Los porcentajes deben sumar 100%" : "")</th>
+        <th></th>
+        <th>@E.PuntuacionTotal.ToString("0.00")</th>
+    </tr>
+</table>
+<p>Evidencias por factor (indicadores, proyectos, reportes, incidencias, resultados):</p>
+<textarea rows="4" cols="100" @bind="E.Evidencias"></textarea>
+<p>Archivos y fotos de evidencia: <InputFile OnChange="Subir" multiple /></p>
+@foreach (var ar in E.Archivos)
+{
+    <p>
+        @if (ar.EsImagen) { <img src="@ar.DataUri" alt="@ar.Nombre" style="max-height:80px;vertical-align:middle" /> }
+        @ar.Nombre <button type="button" @onclick="() => Quitar(ar)">Quitar</button>
+    </p>
+}
+
+</section>
+<section class="panel">
+<h4>04 Resultado y clasificación</h4>
+<table class="t">
+    <tr><th>Puntuación</th><th>Clasificación</th><th>Puntuación</th><th>Clasificación</th></tr>
+    <tr><td>90–100</td><td>Sobresaliente</td><td>80–89</td><td>Muy bueno</td></tr>
+    <tr><td>70–79</td><td>Satisfactorio</td><td>60–69</td><td>Requiere mejora</td></tr>
+    <tr><td>Menos de 60</td><td>Insatisfactorio</td><td></td><td></td></tr>
+</table>
+<p>Puntuación obtenida: <b>@E.PuntuacionTotal.ToString("0.00")</b> / 100 &nbsp; Clasificación: <b>@E.Clasificacion</b>@(E.Completa ? "" : " (parcial, faltan calificaciones)")</p>
+
+</section>
+<section class="panel">
+<h4>05 Balance del periodo</h4>
+<p>Principales logros y contribuciones:</p><textarea rows="3" cols="100" @bind="E.Logros"></textarea>
+<p>Áreas de oportunidad y dificultades identificadas:</p><textarea rows="3" cols="100" @bind="E.AreasOportunidad"></textarea>
+<p>Capacitación, nuevas responsabilidades o crecimiento profesional:</p><textarea rows="3" cols="100" @bind="E.Capacitacion"></textarea>
+
+</section>
+<section class="panel">
+<h4>06 Objetivos para el siguiente periodo</h4>
+<table class="t">
+    <tr><th>Objetivo / compromiso medible</th><th>Indicador / meta</th><th>Fecha objetivo</th></tr>
+    @foreach (var o in E.Objetivos)
+    {
+        <tr>
+            <td><input @bind="o.Descripcion" size="40" /></td>
+            <td><input @bind="o.Meta" size="30" /></td>
+            <td><input type="date" @bind="o.Fecha" /></td>
+        </tr>
+    }
+</table>
+
+</section>
+<section class="panel">
+<h4>07 Revisión salarial (uso exclusivo de RH y Dirección)</h4>
+<p>La evaluación de desempeño es un insumo para la revisión salarial; el resultado no constituye autorización ni derecho automático a incremento.</p>
+<table class="t">
+    <tr>
+        <th>Sueldo mensual actual</th><td>$ <input type="number" min="0" step="any" @bind="E.SueldoActual" @bind:event="oninput" @bind:after="E.CambioPct" /></td>
+        <th>Último ajuste salarial</th><td><input type="date" @bind="E.UltimoAjuste" /></td>
+    </tr>
+    <tr>
+        <th>Tabulador / banda del puesto</th><td><input @bind="E.Tabulador" /></td>
+        <th>Equidad interna revisada</th><td><SiNo @bind-Value="E.EquidadRevisada" /></td>
+    </tr>
+    <tr>
+        <th>Incremento propuesto</th><td><input type="number" min="0" max="100" step="any" style="width:80px" @bind="E.IncrementoPct" @bind:event="oninput" @bind:after="E.CambioPct" /> %</td>
+        <th>Monto propuesto</th><td>$ <input type="number" min="0" step="any" @bind="E.MontoPropuesto" @bind:event="oninput" @bind:after="E.CambioMonto" /></td>
+    </tr>
+    <tr>
+        <th>Nuevo sueldo propuesto</th><td>@E.NuevoSueldo?.ToString("C")</td>
+        <th>Disponibilidad presupuestal</th><td><SiNo @bind-Value="E.DisponibilidadPresupuestal" /></td>
+    </tr>
+</table>
+<p>Recomendación:
+    <label><input type="radio" name="rec" checked="@(E.Recomendacion == "Incremento")" @onchange="@(() => E.Recomendacion = "Incremento")" /> Proponer incremento por mérito</label>
+    <label><input type="radio" name="rec" checked="@(E.Recomendacion == "Sin incremento")" @onchange="@(() => E.Recomendacion = "Sin incremento")" /> Sin incremento por mérito</label>
+    <label><input type="radio" name="rec" checked="@(E.Recomendacion == "Revaluar")" @onchange="@(() => E.Recomendacion = "Revaluar")" /> Revaluar en</label>
+    <input type="number" min="1" max="60" step="1" style="width:84px" @bind="E.MesesRevaluar" /> meses
+    <br />@(E.Sugerencia == "" ? "" : "Sugerencia según resultado: " + E.Sugerencia)
+</p>
+<p>Justificación del dictamen:</p><textarea rows="3" cols="100" @bind="E.Justificacion"></textarea>
+
+</section>
+<section class="panel">
+<h4>08 Autorizaciones y comunicación</h4>
+<table class="t">
+    <tr><th>Participante</th><th>Nombre</th><th>Firma</th><th>Fecha</th></tr>
+    @foreach (var f in E.Firmas)
+    {
+        <tr><td>@f.Rol</td><td><input data-solo="texto" @bind="f.Nombre" /></td><td style="width:150px"></td><td><input type="date" @bind="f.Fecha" /></td></tr>
+    }
+</table>
+<p>Resolución:
+    @foreach (var r in new[] { "Aprobado", "Modificado", "No aprobado" })
+    {
+        <label><input type="radio" name="res" checked="@(E.Resolucion == r)" @onchange="@(() => E.Resolucion = r)" /> @r</label>
+    }
+    &nbsp; Incremento autorizado: <input type="number" min="0" max="100" step="any" style="width:80px" @bind="E.IncrementoAutorizado" @bind:event="oninput" /> %
+    @(E.SueldoAutorizado is decimal sa ? $"→ nuevo sueldo autorizado: {sa:C}" : "")
+</p>
+<p>Fecha efectiva del ajuste, si procede: <input type="date" @bind="E.FechaEfectiva" /></p>
+<p>Fecha de retroalimentación al colaborador: <input type="date" @bind="E.FechaRetroalimentacion" /></p>
+<p>Acuse del colaborador (conocimiento del resultado, no necesariamente conformidad):<br />
+    Nombre: <input data-solo="texto" @bind="E.AcuseNombre" /> Fecha: <input type="date" @bind="E.AcuseFecha" /></p>
+
+</section>
+<section class="panel">
+<h4>09 Observaciones finales</h4>
+<textarea rows="4" cols="100" @bind="E.Observaciones"></textarea>
+<p><small>RH resguardará el documento de manera confidencial. Los ajustes obligatorios por ley, contrato o condiciones previamente reconocidas se gestionan de forma independiente.</small></p>
+</section>
+</fieldset>
+<p class="acciones">
+    <button type="button" class="primario" @onclick="Guardar">Guardar</button>
+    @if (Sucio) { <span class="fr-msg fr-sucio">Cambios sin guardar</span> } else if (Mensaje != "") { <span class="fr-msg">@Mensaje</span> }
+    @if (E.Terminada)
+    {
+        <span>Terminado el @E.FechaTerminada?.ToString("dd/MM/yyyy HH:mm"). Solo lectura.</span>
+        <button type="button" @onclick="Reabrir">Reabrir</button>
+    }
+    else
+    {
+        @if (Faltantes != "") { <span style="color:#A32D2D">@Faltantes</span> }
+        <button type="button" @onclick="Terminar">Marcar como terminado</button>
+    }
+    <a href="/evaluacion-anual/@E.Id/imprimir" target="_blank"><button type="button" disabled="@(Sucio || EsNueva)" title="@(Sucio || EsNueva ? "Guarda primero para imprimir" : "")">Imprimir PDF</button></a>
+</p>
+<p><button type="button" data-regresar="/evaluacion-anual">← Regresar</button></p>
+
+}
+
+@code {
+    static readonly Dictionary<int, string> Escala = new() { [1] = "Deficiente", [2] = "Bajo", [3] = "Satisfactorio", [4] = "Muy bueno", [5] = "Sobresaliente" };
+
+    [Parameter] public Guid Id { get; set; }
+    [SupplyParameterFromQuery(Name = "nuevo")] public string? Nuevo { get; set; }
+    Evaluacion? E;
+    bool EsNueva, Sucio, _guardado;
+    string Mensaje = "";
+
+    AppDbContext? Db;
+    Guid? IdCargado;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IdCargado == Id) return;   // el router puede repetir los parámetros: no recargar ni cambiar de contexto
+        IdCargado = Id;
+        if (Db is not null) await Db.DisposeAsync();
+        Db = await Factory.CreateDbContextAsync();
+        var e = await Db.Evaluaciones.AsSplitQuery().Include(x => x.Factores).Include(x => x.Objetivos).Include(x => x.Firmas).Include(x => x.Archivos)
+            .FirstOrDefaultAsync(x => x.Id == Id);
+        if (e is null && Nuevo == "1")
+        {   // evaluación nueva: vive solo en memoria hasta que se pulse Guardar
+            e = Evaluacion.Nueva(); e.Id = Id; Db.Evaluaciones.Add(e); EsNueva = true;
+        }
+        if (e is null) { Nav.NavigateTo("/evaluacion-anual"); return; }
+        if (!e.Factores.Any(f => f.Calif.HasValue)) e.FechaEvaluacion = DateTime.Today;   // sin calificar: la fecha siempre es hoy (editable)
+        E = e;
+    }
+
+    async Task Subir(InputFileChangeEventArgs a)
+    {
+        foreach (var f in a.GetMultipleFiles(20))
+        {
+            using var ms = new MemoryStream();
+            await f.OpenReadStream(15 * 1024 * 1024).CopyToAsync(ms);
+            E!.Archivos.Add(new Archivo { Nombre = f.Name, Tipo = string.IsNullOrEmpty(f.ContentType) ? "application/octet-stream" : f.ContentType, Datos = ms.ToArray() });
+        }
+    }
+
+    string Faltantes = "";
+
+    async Task Terminar()
+    {
+        var f = new List<string>();
+        if (E!.EmpleadoId is null) f.Add("Colaborador (elegirlo de la lista)");
+        if (string.IsNullOrWhiteSpace(E.Puesto)) f.Add("Puesto");
+        if (string.IsNullOrWhiteSpace(E.Departamento)) f.Add("Departamento");
+        if (string.IsNullOrWhiteSpace(E.JefeInmediato)) f.Add("Jefe inmediato");
+        if (E.FechaIngreso is null) f.Add("Fecha de ingreso");
+        var sin = E.Factores.Count(x => !x.Calif.HasValue);
+        if (sin > 0) f.Add($"{sin} factor(es) sin calificar");
+        if (E.PesoTotal != 100) f.Add($"los porcentajes suman {E.PesoTotal}% y deben sumar 100%");
+        if (f.Count > 0) { Faltantes = "Falta: " + string.Join(", ", f) + "."; return; }
+        Faltantes = "";
+        E.TotalFinal = E.PuntuacionTotal;
+        E.ClasificacionFinal = E.Clasificacion;
+        E.PeriodoDesdeFinal = E.PeriodoDesde;
+        E.PeriodoHastaFinal = E.PeriodoHasta;
+        E.NuevoSueldoFinal = E.NuevoSueldo;
+        E.FechaTerminada = DateTime.Now;
+        E.Estado = "Terminada";
+        await Guardar();
+    }
+
+    async Task Reabrir()
+    {
+        E!.Estado = "Borrador";
+        E.FechaTerminada = null;
+        E.TotalFinal = null; E.ClasificacionFinal = null; E.PeriodoDesdeFinal = null; E.PeriodoHastaFinal = null; E.NuevoSueldoFinal = null;
+        await Guardar();
+    }
+
+    void Quitar(Archivo a) => E!.Archivos.Remove(a);
+
+    // Nada se guarda hasta pulsar Guardar; aquí solo se marca "cambios sin guardar".
+    async Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
+    {
+        _guardado = false;
+        await callback.InvokeAsync(arg);
+        if (!_guardado) Sucio = true;
+        StateHasChanged();
+    }
+
+    async Task Guardar()
+    {
+        if (Db is null) return;
+        try
+        {
+            await Db.SaveChangesAsync();
+            EsNueva = false; Sucio = false; _guardado = true;
+            Mensaje = "Guardado ✓ " + DateTime.Now.ToString("HH:mm:ss");
+        }
+        catch (Exception ex) { Mensaje = "No se pudo guardar: " + ex.Message; }
+    }
+
+    public async ValueTask DisposeAsync() { if (Db is not null) await Db.DisposeAsync(); }
+
+}

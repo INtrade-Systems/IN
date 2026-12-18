@@ -1,0 +1,114 @@
+@page "/salidas/historial"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Evaluaciones.Models
+@using Evaluaciones.Services
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Historial de salidas</PageTitle>
+<p class="volver"><a href="/salidas">← Regresar</a></p>
+<div class="bitacora">
+    <div class="bit-cab">
+        <div class="bit-marca">INTRADE <span>|</span> RECURSOS HUMANOS</div>
+    </div>
+    <div class="encabezado">
+        <h1 class="titulo">Historial de salidas</h1>
+    </div>
+
+    <p>
+        Desde <input type="date" @bind="Desde" @bind:after="Cargar" />
+        Hasta <input type="date" @bind="Hasta" @bind:after="Cargar" />
+        Colaborador <input @bind="Nombre" @bind:event="oninput" @bind:after="Cargar" />
+        Estado
+        <select @bind="Estado" @bind:after="Cargar">
+            <option value="">Todos</option>
+            <option value="A tiempo">A tiempo</option>
+            <option value="Excedió">Excedió</option>
+            <option value="Regresó antes">Regresó antes</option>
+        </select>
+        <button @onclick="Limpiar">Limpiar filtros</button>
+    </p>
+
+    <table class="t lista grilla">
+        <tr><th>Folio</th><th>Fecha</th><th>Nombre del colaborador</th><th>Área / puesto</th><th>Motivo de salida</th><th>Detalle / destino</th><th>Hora de salida</th><th>Hora de regreso</th><th>Tiempo solicitado</th><th>Tiempo fuera</th><th>Diferencia / estado</th><th>Observaciones / registro RH</th><th></th></tr>
+        @foreach (var s in Lista)
+        {
+            <tr>
+                <td class="c">@Folio(s)</td>
+                <td>@s.Fecha.ToString("dd/MM/yyyy")</td>
+                <td>@s.Colaborador</td>
+                <td>@s.AreaPuesto</td>
+                <td>@s.Motivo</td>
+                <td>@s.Detalle</td>
+                <td class="c">@Hora(s.HoraSalida)</td>
+                <td class="c">@Hora(s.HoraRegreso)</td>
+                <td class="c">@(s.TiempoSolicitadoMin is int sm ? $"{sm} min" : "")</td>
+                <td class="c @(s.TiempoFuera == "Fuera" ? "fuera" : "")">@s.TiempoFuera</td>
+                <td class="c" style="@(s.EsExcedido(DateTime.Now) ? "color:#C62828;font-weight:700" : "")">@s.TextoEstado(DateTime.Now)</td>
+                <td>@s.Observaciones</td>
+                <td class="acc">
+                    <a href="/salidas/@s.Id" class="enlace">Abrir</a>
+                    <button @onclick="() => Eliminar(s)" class="peligro">Eliminar</button>
+                </td>
+            </tr>
+        }
+        @if (!Filtrando)
+        {
+            @for (int n = Lista.Count + 1; n <= Renglones; n++)
+            {
+                <tr class="libre"><td class="c">@n</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            }
+        }
+    </table>
+    @if (Filtrando && !Lista.Any()) { <p class="vacio">No hay salidas con esos filtros.</p> }
+    <p><button type="button" data-regresar="/salidas">← Regresar</button></p>
+</div>
+
+@code {
+    List<SalidaPersonal> Lista = new();
+    Dictionary<int, int> Folios = new();   // folio = posición por orden de creación, sin huecos
+    int Folio(SalidaPersonal s) => Folios.GetValueOrDefault(s.Id);
+    const int Renglones = 35;   // renglones numerados de la hoja en papel
+    string Estado = "";
+    bool Filtrando => Desde is not null || Hasta is not null || !string.IsNullOrWhiteSpace(Nombre) || Estado != "";
+    static string Hora(TimeOnly? h) => h is TimeOnly t ? t.ToString("h:mm") + (t.Hour < 12 ? " am" : " pm") : "";
+    DateTime? Desde, Hasta;
+    string Nombre = "";
+
+    protected override async Task OnInitializedAsync() => await Cargar();
+
+    async Task Cargar()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var ids = await db.Salidas.AsNoTracking().Where(x => x.EstatusSolicitud == "Aprobada").OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
+        Folios = ids.Select((id, i) => (id, i)).ToDictionary(t => t.id, t => t.i + 1);
+        var q = db.Salidas.AsNoTracking().Where(x => x.EstatusSolicitud == "Aprobada");
+        if (Estado != "") q = q.Where(x => x.Estado == Estado);
+        if (Desde is DateTime d) q = q.Where(x => x.Fecha >= d.Date);
+        if (Hasta is DateTime h) q = q.Where(x => x.Fecha <= h.Date);
+        if (!string.IsNullOrWhiteSpace(Nombre)) { var n = Nombre.Trim(); q = q.Where(x => x.Colaborador.Contains(n)); }
+        Lista = await q.OrderBy(x => x.Id).ToListAsync();   // como la hoja: folio 1 arriba
+    }
+
+    async Task Limpiar() { Desde = Hasta = null; Nombre = ""; Estado = ""; await Cargar(); }
+
+    async Task Nueva()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        var s = new SalidaPersonal { Fecha = DateTime.Today, FechaCreacion = DateTime.Now, FechaModificacion = DateTime.Now };
+        db.Salidas.Add(s);
+        await db.SaveChangesAsync();
+        Nav.NavigateTo($"/salidas/{s.Id}");
+    }
+
+    async Task Eliminar(SalidaPersonal s)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Eliminar la salida con folio {Folio(s)} ({s.Colaborador})? No se puede deshacer.")) return;
+        await using var db = await Factory.CreateDbContextAsync();
+        await db.Salidas.Where(x => x.Id == s.Id).ExecuteDeleteAsync();
+        await Cargar();
+    }
+}

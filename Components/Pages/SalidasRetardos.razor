@@ -1,0 +1,87 @@
+@page "/salidas/retardos"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject RetardoService Retardos
+
+<PageTitle>Retardos por dictaminar</PageTitle>
+<p class="volver"><a href="/salidas">← Regresar</a></p>
+<h1 class="titulo">Retardos por dictaminar</h1>
+<p class="sub">Alguien regresó después del tiempo que pidió. RH, Dirección o Presidencia deciden si se aplica una sanción o se deja pasar.</p>
+
+<h3>Pendientes</h3>
+<table class="t lista">
+    <tr><th>Fecha</th><th>Colaborador</th><th>Motivo</th><th>Salida</th><th>Regreso</th><th>Pidió</th><th>Estuvo fuera</th><th>Tarde</th><th>Notas del dictamen</th><th></th></tr>
+    @foreach (var s in Pend)
+    {
+        <tr>
+            <td>@s.Fecha.ToString("dd/MM/yyyy")</td><td>@s.Colaborador</td><td>@s.Motivo</td>
+            <td class="c">@s.HoraSalida?.ToString("HH:mm")</td><td class="c">@s.HoraRegreso?.ToString("HH:mm")</td>
+            <td class="c">@s.TiempoSolicitadoMin min</td><td class="c">@s.TiempoFueraMin min</td>
+            <td class="c"><span class="chip mal">+@s.DiferenciaMin min</span></td>
+            <td><input @bind="Notas[s.Id]" placeholder="Opcional" /></td>
+            <td class="acc">
+                @if (s.SolicitanteId == Yo_.Id) { <small>Es tu propio retardo: lo dictamina otra persona</small> }
+                else
+                {
+                    <button type="button" @onclick="() => Dictaminar(s, false)">Dejar pasar</button>
+                    <button type="button" class="peligro" @onclick="() => Dictaminar(s, true)">Aplicar sanción</button>
+                }
+            </td>
+        </tr>
+    }
+</table>
+@if (!Pend.Any()) { <p class="vacio">No hay retardos pendientes.</p> }
+@if (Aviso != "") { <p class="error">@Aviso</p> }
+
+<h3>Dictaminados</h3>
+<table class="t lista">
+    <tr><th>Fecha</th><th>Colaborador</th><th>Tarde</th><th>Dictamen</th><th>Notas</th><th>Dictaminó</th><th>El</th></tr>
+    @foreach (var s in Hechos)
+    {
+        <tr>
+            <td>@s.Fecha.ToString("dd/MM/yyyy")</td><td>@s.Colaborador</td><td class="c"><span class="chip mal">+@s.DiferenciaMin min</span></td>
+            <td><span class="chip @(s.RetardoEstado == "Sanción" ? "mal" : "ok")">@s.RetardoEstado</span></td>
+            <td>@s.RetardoNotas</td><td>@(Nombres.GetValueOrDefault(s.RetardoResueltoPorId ?? 0, ""))</td><td>@s.RetardoResueltoFecha?.ToString("dd/MM/yyyy HH:mm")</td>
+        </tr>
+    }
+</table>
+@if (!Hechos.Any()) { <p class="vacio">Aún no hay retardos dictaminados.</p> }
+<p class="volver"><a href="/salidas">← Regresar</a></p>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    Yo Yo_ = new(0, "", "", "");
+    List<SalidaPersonal> Pend = new(), Hechos = new();
+    Dictionary<int, string> Notas = new(), Nombres = new();
+    string Aviso = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Yo_ = Yo.De((await AuthTask!).User);
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        Pend = await db.Salidas.AsNoTracking().Where(x => x.RetardoEstado == "Pendiente").OrderBy(x => x.Id).ToListAsync();
+        Hechos = await db.Salidas.AsNoTracking().Where(x => x.RetardoEstado == "Sanción" || x.RetardoEstado == "Sin sanción").OrderByDescending(x => x.RetardoResueltoFecha).Take(100).ToListAsync();
+        Pend = Pend.Where(x => RetardoService.Atiende(Yo_.Rol, x)).ToList();
+        Hechos = Hechos.Where(x => RetardoService.Atiende(Yo_.Rol, x)).ToList();
+        foreach (var s in Pend) Notas.TryAdd(s.Id, "");
+        Nombres = await db.Usuarios.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Nombre);
+    }
+
+    async Task Dictaminar(SalidaPersonal s, bool sancion)
+    {
+        Aviso = "";
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿{(sancion ? "Aplicar sanción a" : "Dejar pasar el retardo de")} {s.Colaborador}?")) return;
+        try { await Retardos.DictaminarAsync(s.Id, sancion, Notas.GetValueOrDefault(s.Id) ?? "", Yo_); }
+        catch (Exception ex) { Aviso = ex.Message; }
+        await Cargar();
+    }
+}

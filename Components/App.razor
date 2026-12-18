@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Portal interno de Recursos Humanos: formatos, evaluaciones, salidas y avisos." />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0B2F57" />
+    <base href="/" />
+    <ResourcePreloader />
+    <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["Evaluaciones.styles.css"]" />
+    <ImportMap />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <HeadOutlet @rendermode="Modo" />
+</head>
+
+<body>
+    <div id="carga-inicial" class="carga-inicial" role="status" aria-live="polite"><span class="carga-giro" aria-hidden="true"></span><span>Cargando…</span></div>
+    <noscript><p class="sin-js">Este portal necesita JavaScript activado para funcionar. Actívalo en tu navegador y recarga la página.</p></noscript>
+    <Routes @rendermode="Modo" />
+    <ReconnectModal />
+    <script src="js/juego.js"></script>
+    <script src="js/validacion.js"></script>
+    <script src="js/carga.js"></script>
+    <script src="js/regresar.js"></script>
+    <script src="@Assets["_framework/blazor.web.js"]" autostart="false"></script>
+    <script>
+        Blazor.start({
+            circuit: {
+                reconnectionOptions: {
+                    maxRetries: 60,
+                    retryIntervalMilliseconds: (intentos) => Math.min(2000 + intentos * 1000, 10000)
+                }
+            }
+        });
+    </script>
+</body>
+
+</html>
+
+@code {
+    // Sin prerenderizado: cada pantalla consulta la base una sola vez (antes lo hacía dos).
+    static readonly IComponentRenderMode Modo = new InteractiveServerRenderMode(prerender: false);
+}

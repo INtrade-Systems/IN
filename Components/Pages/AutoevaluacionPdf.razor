@@ -1,0 +1,118 @@
+@page "/autoevaluacion/{Id:guid}/imprimir"
+@attribute [Authorize]
+@layout PdfLayout
+@inject FormatosService Fmt
+
+<PageTitle>FR-RH-002 @D?.Nombre</PageTitle>
+<link rel="stylesheet" href="/css/hoja-imp.css" />
+
+@if (!Cargado)
+{
+    <p>Cargando...</p>
+}
+else if (D is null)
+{
+    <p>No disponible.</p>
+}
+else
+{
+    <div class="pdf">
+        <div class="barra">
+            <button onclick="window.print()">Imprimir / guardar como PDF</button>
+            <a href="/autoevaluacion/@Id" data-regresar="/autoevaluacion/@Id">← Regresar</a>
+        </div>
+        <div class="pagina">
+            <div class="codigo">Código: FR-RH-002<br />Versión: 01<br />Uso confidencial<br />Aplicación: aniversario laboral</div>
+            <h1>FORMATO DE AUTOEVALUACIÓN</h1>
+
+            <div class="sec">01&nbsp; DATOS DEL COLABORADOR</div>
+            <table>
+                <tr><th>Campo</th><th>Información</th><th>Campo</th><th>Información</th></tr>
+                <tr><td>Nombre</td><td>@D.Nombre</td><td>Puesto</td><td>@D.Puesto</td></tr>
+                <tr><td>Área</td><td>@D.Area</td><td>Jefe inmediato</td><td>@D.JefeInmediato</td></tr>
+                <tr><td>Fecha de ingreso</td><td>@F(D.FechaIngreso)</td><td>Periodo evaluado</td><td>@D.Periodo</td></tr>
+                <tr><td>Fecha de llenado</td><td>@F(D.FechaLlenado)</td><td>Aniversario</td><td>@F(D.Aniversario)</td></tr>
+            </table>
+
+            <div class="sec">02&nbsp; PROPÓSITO E INSTRUCCIONES</div>
+            <p>Este documento permite reflexionar sobre el desempeño durante el último año. Responda con objetividad y proporcione ejemplos concretos. La autoevaluación complementa la evaluación del jefe inmediato; no determina por sí sola un incremento salarial.</p>
+            <p>Escala: 1 = Deficiente &nbsp;|&nbsp; 2 = Bajo &nbsp;|&nbsp; 3 = Satisfactorio &nbsp;|&nbsp; 4 = Muy bueno &nbsp;|&nbsp; 5 = Sobresaliente</p>
+
+            <div class="sec">03&nbsp; AUTOEVALUACIÓN DE COMPETENCIAS Y RESULTADOS</div>
+            <table>
+                <tr><th>Factor</th><th>Porcentaje</th><th>Mi calificación (1–5)</th><th>Ejemplo o evidencia breve</th></tr>
+                @foreach (var f in D.Factores)
+                {
+                    <tr><td>@f.Nombre</td><td class="c">@f.Porcentaje%</td><td class="c">@f.Calificacion</td><td class="pre">@f.Ejemplo</td></tr>
+                }
+            </table>
+            <p>La calificación del colaborador es orientativa; RH y el jefe inmediato calcularán y contrastarán los resultados.</p>
+        </div>
+
+        <div class="pagina">
+            <div class="sec az" style="margin-top:0">04&nbsp; LOGROS Y CONTRIBUCIONES DEL AÑO</div>
+            <p>¿Cuáles fueron sus tres principales logros? Indique resultados, indicadores, proyectos o beneficios para la empresa.</p>
+            @for (var i = 0; i < Math.Max(3, D.Logros.Count); i++)
+            {
+                <div class="ren">@(i + 1). @(i < D.Logros.Count ? D.Logros[i] : "")</div>
+            }
+
+            <div class="sec az">05&nbsp; RETOS Y ÁREAS DE MEJORA</div>
+            <p>¿Qué dificultades enfrentó, cómo las resolvió y qué necesita fortalecer?</p>
+            <div class="ren" style="--n:3">@D.Retos</div>
+
+            <div class="sec az">06&nbsp; DESARROLLO Y EVOLUCIÓN DEL PUESTO</div>
+            <p>¿Qué nuevas habilidades, conocimientos, certificaciones o responsabilidades adquirió durante el periodo?</p>
+            <div class="ren" style="--n:3">@D.Habilidades</div>
+            <p style="margin-top:14px">¿Ha asumido actividades adicionales a las previstas en su puesto? Descríbalas y señale su impacto.</p>
+            <div class="ren" style="--n:3">@D.ActividadesAdicionales</div>
+        </div>
+
+        <div class="pagina">
+            <div class="sec az" style="margin-top:0">07&nbsp; COLABORACIÓN Y PROPUESTAS DE MEJORA</div>
+            <p>Describa una situación en la que haya apoyado a otras áreas o contribuido a resolver un problema.</p>
+            <div class="ren" style="--n:2">@D.Apoyo</div>
+            <p style="margin-top:14px">¿Qué mejora propone para su área o para INtrade?</p>
+            <div class="ren" style="--n:2">@D.MejoraPropuesta</div>
+
+            <div class="sec az" style="margin-top:22px">08&nbsp; OBJETIVOS PARA EL SIGUIENTE AÑO</div>
+            <table>
+                <tr><th>Objetivo concreto</th><th>Indicador de éxito</th><th>Fecha estimada</th></tr>
+                @for (var i = 0; i < Math.Max(3, D.Objetivos.Count); i++)
+                {
+                    var o = i < D.Objetivos.Count ? D.Objetivos[i] : new ObjetivoAuto();
+                    <tr><td class="pre">@o.Objetivo</td><td class="pre">@o.Indicador</td><td class="c">@F(o.Fecha)</td></tr>
+                }
+            </table>
+
+            <div class="sec az">09&nbsp; EXPECTATIVAS DE DESARROLLO</div>
+            <p>¿Qué capacitación, herramientas, acompañamiento u oportunidades de crecimiento considera necesarios?</p>
+            <div class="ren" style="--n:3">@D.Capacitacion</div>
+            <p style="margin-top:14px">Comentarios adicionales que desee compartir durante su reunión de retroalimentación:</p>
+            <div class="ren" style="--n:2">@D.Comentarios</div>
+        </div>
+
+        <div class="pagina">
+            <div class="sec az" style="margin-top:0">10&nbsp; DECLARACIÓN Y FIRMA</div>
+            <p style="margin-top:14px">Declaro que la información proporcionada refleja mi percepción honesta del desempeño y resultados del periodo evaluado. Entiendo que este ejercicio no constituye solicitud aprobada ni garantía de incremento salarial.</p>
+            <p>Nombre y firma del colaborador: @(string.IsNullOrWhiteSpace(D.FirmaNombre) ? "____________________________________" : D.FirmaNombre) &nbsp;&nbsp;&nbsp; Fecha: @(D.FirmaFecha is null ? "__________________" : F(D.FirmaFecha))</p>
+            <p>Fecha de recepción por Capital Humano: @(D.RecepcionRH is null ? "______________________________" : F(D.RecepcionRH))</p>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    AutoevaluacionDatos? D;
+    bool Cargado;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var yo = Yo.De((await AuthTask!).User);
+        var o = await Fmt.Obtener<AutoevaluacionDatos>(Id, TiposFormato.Autoevaluacion, yo);
+        D = o?.Datos; Cargado = true;
+    }
+
+    static string F(DateTime? d) => d?.ToString("dd/MM/yyyy") ?? "";
+}

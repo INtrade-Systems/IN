@@ -1,0 +1,34 @@
+@page "/configuracion-inicial"
+@layout LoginLayout
+@attribute [AllowAnonymous]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+
+<PageTitle>Registrarse</PageTitle>
+<h1 class="titulo">Registrarse</h1>
+<p class="sub">Aún no hay usuarios. La primera cuenta que se registre tendrá el rol de RH y podrá dar de alta a los demás.</p>
+
+<div class="tarjeta-acceso">
+    <form method="post" action="/auth/setup">
+        <label for="nombre">Nombre</label>
+        <input id="nombre" name="nombre" required />
+        <label for="correo">Correo</label>
+        <input id="correo" type="email" name="correo" placeholder="nombre@intradesystem.com" required />
+        <label for="password">Contraseña (mínimo 8 caracteres)</label>
+        <input id="password" type="password" name="password" minlength="8" required autocomplete="new-password" />
+        @if (Error == "1") { <p class="error">Revisa los datos: el correo debe terminar en @@intradesystem.com y la contraseña tener 8 caracteres o más.</p> }
+        <button type="submit" class="primario">Registrarse</button>
+    </form>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        if (await db.Usuarios.AnyAsync()) Nav.NavigateTo("/login");
+    }
+}

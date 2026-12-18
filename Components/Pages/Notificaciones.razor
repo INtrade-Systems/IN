@@ -1,0 +1,123 @@
+@page "/notificaciones"
+@attribute [Authorize]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+
+<PageTitle>Notificaciones</PageTitle>
+<p class="volver"><a href="/">← Regresar</a></p>
+<div class="encabezado">
+    <div>
+        <h1 class="titulo">Notificaciones</h1>
+        <p class="sub">@(NoLeidas > 0 ? $"Tienes {NoLeidas} sin leer" : "Estás al día")</p>
+    </div>
+    <div class="notif-acciones">
+        <button type="button" @onclick="TodasLeidas" disabled="@(NoLeidas == 0)">Marcar todas como leídas</button>
+        <button type="button" @onclick="BorrarLeidas" disabled="@(!Lista.Any(x => x.Leida))">Borrar leídas</button>
+    </div>
+</div>
+
+@if (!Lista.Any())
+{
+    <div class="notif-vacio"><span class="notif-ico" aria-hidden="true">🔔</span><p>No tienes notificaciones.</p></div>
+}
+else
+{
+    <ul class="notif-lista">
+        @foreach (var n in Lista)
+        {
+            var (icono, tipo) = Tipo(n.Titulo);
+            <li class="notif @tipo @(n.Leida ? "leida" : "nueva")">
+                <span class="notif-ico" aria-hidden="true">@icono</span>
+                <div class="notif-cuerpo">
+                    <div class="notif-top">
+                        <strong>@n.Titulo</strong>
+                        @if (!n.Leida) { <span class="notif-punto" title="Sin leer"></span> }
+                        <time>@Hace(n.Fecha)</time>
+                    </div>
+                    <p>@n.Mensaje</p>
+                    <div class="notif-pie">
+                        @if (n.Enlace != "") { <button type="button" class="primario" @onclick="() => Abrir(n)">Abrir</button> }
+                        @if (!n.Leida) { <button type="button" @onclick="() => Leer(n)">Marcar como leída</button> }
+                        <button type="button" class="notif-x" aria-label="Eliminar notificación" @onclick="() => Borrar(n)">Eliminar</button>
+                    </div>
+                </div>
+            </li>
+        }
+    </ul>
+}
+<p class="volver"><a href="/">← Regresar</a></p>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    int UsuarioId;
+    List<Notificacion> Lista = new();
+    int NoLeidas => Lista.Count(x => !x.Leida);
+
+    protected override async Task OnInitializedAsync()
+    {
+        UsuarioId = Yo.De((await AuthTask!).User).Id;
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        Lista = await db.Notificaciones.AsNoTracking().Where(x => x.UsuarioId == UsuarioId).OrderByDescending(x => x.Id).Take(100).ToListAsync();
+    }
+
+    static (string, string) Tipo(string t)
+    {
+        t = t.ToLowerInvariant();
+        if (t.Contains("rechazad") || t.Contains("anulad") || t.Contains("sin regreso") || t.Contains("tarde")) return ("⚠️", "alerta");
+        if (t.Contains("aprobad")) return ("✅", "ok");
+        if (t.Contains("solicitud") || t.Contains("dictamin")) return ("📝", "info");
+        return ("🔔", "info");
+    }
+
+    static string Hace(DateTime f)
+    {
+        var d = DateTime.Now - f;
+        if (d.TotalMinutes < 1) return "hace un momento";
+        if (d.TotalMinutes < 60) return $"hace {(int)d.TotalMinutes} min";
+        if (d.TotalHours < 24 && f.Date == DateTime.Today) return $"hoy {f:HH:mm}";
+        if (f.Date == DateTime.Today.AddDays(-1)) return $"ayer {f:HH:mm}";
+        return f.ToString("dd/MM/yyyy HH:mm");
+    }
+
+    async Task Abrir(Notificacion n)
+    {
+        await using (var db = await Factory.CreateDbContextAsync())
+            await db.Notificaciones.Where(x => x.Id == n.Id && x.UsuarioId == UsuarioId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Leida, true));
+        Nav.NavigateTo(n.Enlace);
+    }
+
+    async Task Leer(Notificacion n)
+    {
+        await using (var db = await Factory.CreateDbContextAsync())
+            await db.Notificaciones.Where(x => x.Id == n.Id && x.UsuarioId == UsuarioId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Leida, true));
+        await Cargar();
+    }
+
+    async Task Borrar(Notificacion n)
+    {
+        await using (var db = await Factory.CreateDbContextAsync())
+            await db.Notificaciones.Where(x => x.Id == n.Id && x.UsuarioId == UsuarioId).ExecuteDeleteAsync();
+        await Cargar();
+    }
+
+    async Task BorrarLeidas()
+    {
+        await using (var db = await Factory.CreateDbContextAsync())
+            await db.Notificaciones.Where(x => x.UsuarioId == UsuarioId && x.Leida).ExecuteDeleteAsync();
+        await Cargar();
+    }
+
+    async Task TodasLeidas()
+    {
+        await using (var db = await Factory.CreateDbContextAsync())
+            await db.Notificaciones.Where(x => x.UsuarioId == UsuarioId && !x.Leida).ExecuteUpdateAsync(s => s.SetProperty(x => x.Leida, true));
+        await Cargar();
+    }
+}

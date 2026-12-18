@@ -1,0 +1,52 @@
+@page "/directorio"
+@attribute [Authorize]
+@using Evaluaciones.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+@inject NavigationManager Nav
+
+<PageTitle>Directorio</PageTitle>
+<p class="volver"><a href="/">← Regresar</a></p>
+<h1 class="titulo">Directorio de personal</h1>
+<p class="sub">Compañeros con cuenta activa.</p>
+
+<div class="filtros">
+    <input type="search" placeholder="Buscar por nombre, puesto o correo" @bind="Buscar" @bind:event="oninput" />
+    <select @bind="AreaSel">
+        <option value="">Todas las áreas / puestos</option>
+        @foreach (var a in Areas) { <option value="@a">@a</option> }
+    </select>
+</div>
+
+<div class="directorio">
+    @foreach (var u in Filtrados)
+    {
+        <div class="persona">
+            <span class="avatar" aria-hidden="true">@Iniciales(u.Nombre)</span>
+            <div>
+                <b>@u.Nombre</b>
+                <small>@u.AreaPuesto</small>
+                <a href="mailto:@u.Correo">@u.Correo</a>
+            </div>
+        </div>
+    }
+</div>
+@if (!Filtrados.Any()) { <p class="vacio">No se encontró a nadie.</p> }
+<p><button type="button" data-regresar="/">← Regresar</button></p>
+
+@code {
+    string Buscar = "", AreaSel = "";
+    IEnumerable<string> Areas => Todos.Select(u => u.AreaPuesto.Trim()).Where(a => a != "").GroupBy(a => a, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderBy(a => a);
+    List<Evaluaciones.Models.Usuario> Todos = new();
+    IEnumerable<Evaluaciones.Models.Usuario> Filtrados => Todos.Where(u =>
+        (AreaSel == "" || string.Equals(u.AreaPuesto.Trim(), AreaSel, StringComparison.OrdinalIgnoreCase)) &&
+        (Buscar.Trim() == "" || (u.Nombre + " " + u.AreaPuesto + " " + u.Correo).Contains(Buscar.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    static string Iniciales(string n) => string.Concat(n.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpper(p[0])));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await Factory.CreateDbContextAsync();
+        Todos = await db.Usuarios.AsNoTracking().Where(x => x.Activo).OrderBy(x => x.Nombre).ToListAsync();
+    }
+}

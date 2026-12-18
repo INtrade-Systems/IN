@@ -1,0 +1,83 @@
+@page "/restablecer"
+@layout LoginLayout
+@attribute [AllowAnonymous]
+@inject RegistroService Registro
+@inject NavigationManager Nav
+
+<PageTitle>Restablecer contraseña</PageTitle>
+<h1 class="titulo">Contraseña nueva</h1>
+<div class="tarjeta-acceso">
+    @if (!enviado)
+    {
+        <p class="sub">Escribe tu correo y te enviaremos un código para elegir una contraseña nueva.</p>
+        <label for="correo">Correo</label>
+        <input id="correo" type="email" @bind="correo" placeholder="nombre@intradesystem.com"
+               @onkeydown="@(async e => { if (e.Key == "Enter") await Pedir(); })" />
+        @if (error is not null) { <p class="error" style="white-space:pre-line">@error</p> }
+        <button type="button" class="primario" disabled="@ocupado" @onclick="Pedir">@(ocupado ? "Enviando..." : "Enviar código")</button>
+    }
+    else
+    {
+        <p class="aviso">Si ese correo tiene cuenta, te mandamos un código (vale 30 minutos).</p>
+        <label for="codigo">Código del correo</label>
+        <input id="codigo" @bind="codigo" maxlength="9" placeholder="XXXX-XXXX" />
+        <label for="nueva">Contraseña nueva (mínimo 8 caracteres)</label>
+        <CampoClave Id="nueva" @bind-Value="nueva" />
+        <label for="repetir">Repite la contraseña</label>
+        <CampoClave Id="repetir" @bind-Value="repetir" OnEnter="Guardar" />
+        @if (repetir.Length > 0)
+        {
+            @if (nueva == repetir) { <p class="coincide">✓ Las contraseñas coinciden</p> }
+            else { <p class="no-coincide">✗ Las contraseñas no coinciden</p> }
+        }
+        @if (error is not null) { <p class="error" style="white-space:pre-line">@error</p> }
+        <button type="button" class="primario" disabled="@ocupado" @onclick="Guardar">Cambiar contraseña</button>
+        <button type="button" disabled="@(ocupado || espera > 0)" @onclick="Pedir">@(espera > 0 ? $"Reenviar código ({espera})" : "Reenviar código")</button>
+    }
+    <p class="pie"><a href="/login" class="enlace">Volver a iniciar sesión</a></p>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? C { get; set; }
+    [SupplyParameterFromQuery] public string? K { get; set; }
+    string correo = "", codigo = "", nueva = "", repetir = "";
+    string? error;
+    bool ocupado, enviado;
+    int espera;
+
+    protected override void OnInitialized()
+    {
+        if (!string.IsNullOrWhiteSpace(C)) { correo = C!; codigo = K ?? ""; enviado = true; }
+    }
+
+    async Task Pedir()
+    {
+        if (ocupado) return;
+        ocupado = true; error = null;
+        try
+        {
+            await Registro.PedirRestablecer(correo);
+            enviado = true; espera = 60; _ = Cuenta();
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { ocupado = false; }
+    }
+
+    async Task Cuenta()
+    {
+        while (espera > 0) { await Task.Delay(1000); espera--; await InvokeAsync(StateHasChanged); }
+    }
+
+    async Task Guardar()
+    {
+        if (ocupado) return;
+        ocupado = true; error = null;
+        try
+        {
+            await Registro.Restablecer(correo, codigo, nueva, repetir);
+            Nav.NavigateTo("/login?pendiente=4", forceLoad: true);
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { ocupado = false; }
+    }
+}
