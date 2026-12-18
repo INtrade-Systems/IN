@@ -25,6 +25,7 @@
     .pdf p { margin: 4px 0; }
     .pdf .nota { font-size: 8pt; margin-top: 10px; }
     .pdf .c { text-align: center; }
+    .pdf .lin { display: inline-block; min-width: calc(var(--n, 10) * 0.55em); border-bottom: 0.5pt solid #000; line-height: 1.15; padding: 0 3px; text-align: left; vertical-align: baseline; max-width: 100%; box-sizing: border-box; }
     .pdf .sym { font-family: "Segoe UI Symbol", Arial, sans-serif; }
     .pdf .barra { margin: 8px 0; text-align: center; }
     @@media screen { body { background: #e8e8e8; } .pdf .pagina { margin: 0 auto 16px; box-shadow: 0 0 4px #999; } }
@@ -85,7 +86,7 @@ else
                 <tr><td>70–79</td><td>Satisfactorio</td><td>60–69</td><td>Requiere mejora</td></tr>
                 <tr><td>Menos de 60</td><td>Insatisfactorio</td><td></td><td></td></tr>
             </table>
-            <p>Puntuación obtenida: <b>@(Calificada ? E.PuntuacionTotal.ToString("0.00") : "____")</b> / 100 &nbsp;&nbsp;&nbsp;&nbsp; Clasificación: <b>@(Calificada ? E.Clasificacion : "__________")</b></p>
+            <p>Puntuación obtenida: <span class="lin" style="--n:6"><b>@(Calificada ? E.PuntuacionTotal.ToString("0.00") : "")</b></span> / 100 &nbsp;&nbsp;&nbsp;&nbsp; Clasificación: <span class="lin" style="--n:14"><b>@(Calificada ? E.Clasificacion : "")</b></span></p>
 
             <div class="sec">05&nbsp; BALANCE DEL PERIODO</div>
             <p>Principales logros y contribuciones:</p>
@@ -110,15 +111,15 @@ else
             <p>La evaluación de desempeño es un insumo para la revisión salarial; el resultado no constituye autorización ni derecho automático a incremento.</p>
             <table>
                 <tr><th>Concepto</th><th>Dato</th><th>Concepto</th><th>Dato</th></tr>
-                <tr><td>Sueldo mensual actual</td><td>@M(E.SueldoActual)</td><td>Último ajuste salarial</td><td>@F(E.UltimoAjuste)</td></tr>
-                <tr><td>Tabulador / banda del puesto</td><td>@E.Tabulador</td><td>Equidad interna revisada</td><td><span class="sym">@Marca(E.EquidadRevisada == true)</span> Sí &nbsp; <span class="sym">@Marca(E.EquidadRevisada == false)</span> No</td></tr>
-                <tr><td>Incremento propuesto</td><td>@(E.IncrementoPct is decimal p ? p.ToString("0.##") + " %" : "")</td><td>Monto propuesto</td><td>@M(E.MontoPropuesto)</td></tr>
-                <tr><td>Nuevo sueldo propuesto</td><td>@M(E.NuevoSueldo)</td><td>Disponibilidad presupuestal</td><td><span class="sym">@Marca(E.DisponibilidadPresupuestal == true)</span> Sí &nbsp; <span class="sym">@Marca(E.DisponibilidadPresupuestal == false)</span> No</td></tr>
+                <tr><td>Sueldo mensual actual</td><td>$<span class="lin" style="--n:16">@N(E.SueldoActual)</span></td><td>Último ajuste salarial</td><td><span class="lin" style="--n:18">@F(E.UltimoAjuste)</span></td></tr>
+                <tr><td>Tabulador / banda del puesto</td><td><span class="lin" style="--n:16">@E.Tabulador</span></td><td>Equidad interna revisada</td><td><span class="sym">@Marca(E.EquidadRevisada == true)</span> Sí &nbsp; <span class="sym">@Marca(E.EquidadRevisada == false)</span> No</td></tr>
+                <tr><td>Incremento propuesto</td><td><span class="lin" style="--n:8">@(E.IncrementoPct is decimal p ? p.ToString("0.##") : "")</span> %</td><td>Monto propuesto</td><td>$<span class="lin" style="--n:16">@N(E.MontoPropuesto)</span></td></tr>
+                <tr><td>Nuevo sueldo propuesto</td><td>$<span class="lin" style="--n:16">@N(E.NuevoSueldo)</span></td><td>Disponibilidad presupuestal</td><td><span class="sym">@Marca(E.DisponibilidadPresupuestal == true)</span> Sí &nbsp; <span class="sym">@Marca(E.DisponibilidadPresupuestal == false)</span> No</td></tr>
             </table>
             <p>Recomendación:
                 <span class="sym">@Marca(E.Recomendacion == "Incremento")</span> Proponer incremento por mérito &nbsp;
                 <span class="sym">@Marca(E.Recomendacion == "Sin incremento")</span> Sin incremento por mérito &nbsp;
-                <span class="sym">@Marca(E.Recomendacion == "Revaluar")</span> Revaluar en @(E.MesesRevaluar?.ToString() ?? "______") meses</p>
+                <span class="sym">@Marca(E.Recomendacion == "Revaluar")</span> Revaluar en <span class="lin" style="--n:6">@(E.MesesRevaluar?.ToString() ?? "")</span> meses</p>
             <p>Justificación del dictamen:</p>
             <div class="txt">@E.Justificacion</div>
 
@@ -136,11 +137,11 @@ else
                 <span class="sym">@Marca(E.Resolucion == "Aprobado")</span> Aprobado &nbsp;
                 <span class="sym">@Marca(E.Resolucion == "Modificado")</span> Modificado &nbsp;
                 <span class="sym">@Marca(E.Resolucion == "No aprobado")</span> No aprobado &nbsp;&nbsp;|&nbsp;&nbsp;
-                Incremento autorizado: @(E.IncrementoAutorizado is decimal a ? a.ToString("0.##") : "______") %</p>
-            <p>Fecha efectiva del ajuste, si procede: @(E.FechaEfectiva is null ? "____ / ____ / ____" : F(E.FechaEfectiva))</p>
-            <p>Fecha de retroalimentación al colaborador: @(E.FechaRetroalimentacion is null ? "____ / ____ / ____" : F(E.FechaRetroalimentacion))</p>
+                Incremento autorizado: <span class="lin" style="--n:6">@(E.IncrementoAutorizado is decimal a ? a.ToString("0.##") : "")</span> %</p>
+            <p>Fecha efectiva del ajuste, si procede: <span class="lin" style="--n:18">@(E.FechaEfectiva is null ? "" : F(E.FechaEfectiva))</span></p>
+            <p>Fecha de retroalimentación al colaborador: <span class="lin" style="--n:18">@(E.FechaRetroalimentacion is null ? "" : F(E.FechaRetroalimentacion))</span></p>
             <p>Acuse del colaborador (conocimiento del resultado, no necesariamente conformidad):</p>
-            <p>Nombre y firma: @(string.IsNullOrWhiteSpace(E.AcuseNombre) ? "______________________________________________" : E.AcuseNombre) &nbsp;&nbsp;&nbsp; Fecha: @(E.AcuseFecha is null ? "___________________" : F(E.AcuseFecha))</p>
+            <p>Nombre y firma: <span class="lin" style="--n:46">@(string.IsNullOrWhiteSpace(E.AcuseNombre) ? "" : E.AcuseNombre)</span> &nbsp;&nbsp;&nbsp; Fecha: <span class="lin" style="--n:19">@(E.AcuseFecha is null ? "" : F(E.AcuseFecha))</span></p>
 
             <div class="sec">09&nbsp; OBSERVACIONES FINALES</div>
             <div class="txt">@E.Observaciones</div>
@@ -178,6 +179,7 @@ else
     bool Calificada => E is not null && E.Factores.Any(f => f.Calif.HasValue);
 
     static string F(DateTime? d) => d?.ToString("dd/MM/yyyy") ?? "";
+    static string N(decimal? m) => m?.ToString("N2", new System.Globalization.CultureInfo("es-MX")) ?? "";
     static string M(decimal? m) => m?.ToString("C2", new System.Globalization.CultureInfo("es-MX")) ?? "";
     static string Marca(bool b) => b ? "☒" : "☐";
 }

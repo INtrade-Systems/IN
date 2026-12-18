@@ -160,6 +160,30 @@ app.MapGet("/salidas/reportes/excel", async (string? mes, IDbContextFactory<Eval
     return Results.File(ms.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Salidas_{mes}.xlsx");
 }).RequireAuthorization(p => p.RequireRole(Roles.RH, Roles.Direccion, Roles.Presidencia, Roles.Administrador));
 
+app.MapGet("/salidas/dia/{fecha}/excel", async (string fecha, IDbContextFactory<Evaluaciones.Data.AppDbContext> f) =>
+{
+    if (!DateTime.TryParseExact(fecha, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dia))
+        return Results.BadRequest("Fecha no válida.");
+    await using var db = await f.CreateDbContextAsync();
+    var filas = await db.Salidas.AsNoTracking().Where(x => x.Fecha == dia.Date && x.EstatusSolicitud == "Aprobada").OrderBy(x => x.Id).ToListAsync();
+    using var wb = new ClosedXML.Excel.XLWorkbook();
+    var h = wb.AddWorksheet("Bitácora " + dia.ToString("dd-MM-yyyy"));
+    string[] c = { "Folio", "Colaborador", "Área / puesto", "Motivo", "Detalle / destino", "Hora de salida", "Regreso estimado", "Solicitado (min)", "Hora de regreso", "Fuera (min)", "Diferencia (min)", "Estado", "Observaciones" };
+    for (var i = 0; i < c.Length; i++) h.Cell(1, i + 1).Value = c[i];
+    var ahora = DateTime.Now; var r = 2;
+    foreach (var s in filas)
+    {
+        object?[] v = { r - 1, s.Colaborador, s.AreaPuesto, s.Motivo, s.Detalle, s.HoraSalida?.ToString("HH:mm") ?? "", s.HoraEstimadaRegreso?.ToString("HH:mm") ?? "",
+                        s.TiempoSolicitadoMin, s.HoraRegreso?.ToString("HH:mm") ?? "", s.MinutosFuera, s.DiferenciaMin, s.TextoEstado(ahora), s.Observaciones };
+        for (var i = 0; i < v.Length; i++) h.Cell(r, i + 1).Value = ClosedXML.Excel.XLCellValue.FromObject(v[i]);
+        r++;
+    }
+    h.Row(1).Style.Font.Bold = true; h.Row(1).Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#0960B6"); h.Row(1).Style.Font.FontColor = ClosedXML.Excel.XLColor.White;
+    h.SheetView.FreezeRows(1); h.Columns().AdjustToContents();
+    using var ms = new MemoryStream(); wb.SaveAs(ms);
+    return Results.File(ms.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Bitacora_salidas_{dia:yyyy-MM-dd}.xlsx");
+}).RequireAuthorization(p => p.RequireRole(Roles.RH, Roles.Direccion, Roles.Presidencia, Roles.Administrador));
+
 // Para monitoreo del servidor: responde 200 si la base de datos contesta.
 app.MapGet("/health", async (IDbContextFactory<Evaluaciones.Data.AppDbContext> f) =>
 {

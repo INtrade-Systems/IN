@@ -81,7 +81,7 @@ else
             <div class="ren" style="--n:3">@D.Justificacion</div>
 
             <div class="sec az" style="margin-top:22px">7. Recomendación del dictamen</div>
-            <p><span class="sym">@Marca(D.Recomendacion == "Recomendar")</span> Recomendar incremento &nbsp; <span class="sym">@Marca(D.Recomendacion == "NoRecomendar")</span> No recomendar incremento &nbsp; <span class="sym">@Marca(D.Recomendacion == "Posponer")</span> Posponer decisión y revaluar en @(D.MesesRevaluar?.ToString() ?? "____") meses</p>
+            <p><span class="sym">@Marca(D.Recomendacion == "Recomendar")</span> Recomendar incremento &nbsp; <span class="sym">@Marca(D.Recomendacion == "NoRecomendar")</span> No recomendar incremento &nbsp; <span class="sym">@Marca(D.Recomendacion == "Posponer")</span> Posponer decisión y revaluar en <span class="lin" style="--n:5">@(D.MesesRevaluar?.ToString() ?? "")</span> meses</p>
             <p>Motivos y condiciones:</p>
             <div class="ren" style="--n:2">@D.Motivos</div>
 

@@ -32,3 +32,5 @@ main { font-size: 10pt !important; }
 /* Márgenes laterales exactos del Word de cada formato */
 .pdf .pagina.m003 { padding-left: 0.886in; padding-right: 0.625in; }
 .pdf .pagina.m004 { padding-left: 0.69in; padding-right: 0.822in; }
+/* Espacios para escribir: el dato capturado va sobre la línea, como en el Word */
+.pdf .lin { display: inline-block; min-width: calc(var(--n, 10) * 0.55em); border-bottom: 0.5pt solid #000; line-height: 1.15; padding: 0 3px; text-align: left; vertical-align: baseline; max-width: 100%; box-sizing: border-box; }

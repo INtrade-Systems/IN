@@ -30,6 +30,13 @@
 
 <section class="panel">
     <h4>@(Dia == DateTime.Today ? "Hoja de hoy, " : "Hoja del ")@Dia.ToString("dddd d 'de' MMMM 'de' yyyy", new System.Globalization.CultureInfo("es-MX"))</h4>
+    @if (Filas is { Count: > 0 })
+    {
+        <p class="acciones no-imp" style="text-align:left;margin-top:0">
+            <button type="button" @onclick="ImprimirHoja">Imprimir / PDF</button>
+            <a href="/salidas/dia/@Dia.ToString("yyyy-MM-dd")/excel" download tabindex="-1"><button type="button">Exportar a Excel</button></a>
+        </p>
+    }
     @if (Filas is null)
     {
         <p class="vacio">Cargando…</p>
@@ -117,6 +124,9 @@
         await Db.SaveChangesAsync();
         Filas!.Add(s);
     }
+
+    // La hoja oficial se arma en /salidas/dia/{fecha}/imprimir y se imprime aquí mismo (imprimir.js).
+    async Task ImprimirHoja() => await JS.InvokeVoidAsync("imprimirHoja", $"/salidas/dia/{Dia:yyyy-MM-dd}/imprimir");
 
     void Regreso(SalidaPersonal r) => r.HoraRegreso = TimeOnly.FromDateTime(DateTime.Now);
 

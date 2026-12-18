@@ -62,10 +62,10 @@ else
                 @foreach (var i in D.Incidencias)
                 {
                     <tr>
-                        <td class="p8">@(i.Fecha is null ? "________" : F(i.Fecha))</td>
-                        <td class="p8 pre">@(string.IsNullOrWhiteSpace(i.Hecho) ? "________________________" : i.Hecho)</td>
-                        <td class="p8 pre">@(string.IsNullOrWhiteSpace(i.Impacto) ? "____________" : i.Impacto)</td>
-                        <td class="p8 pre">@(string.IsNullOrWhiteSpace(i.Accion) ? "_________________" : i.Accion)</td>
+                        <td class="p8"><span class="lin" style="--n:8">@(i.Fecha is null ? "" : F(i.Fecha))</span></td>
+                        <td class="p8 pre"><span class="lin" style="--n:24">@(string.IsNullOrWhiteSpace(i.Hecho) ? "" : i.Hecho)</span></td>
+                        <td class="p8 pre"><span class="lin" style="--n:12">@(string.IsNullOrWhiteSpace(i.Impacto) ? "" : i.Impacto)</span></td>
+                        <td class="p8 pre"><span class="lin" style="--n:17">@(string.IsNullOrWhiteSpace(i.Accion) ? "" : i.Accion)</span></td>
                     </tr>
                 }
             </table>

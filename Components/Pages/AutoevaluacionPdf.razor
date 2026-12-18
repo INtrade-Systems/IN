@@ -95,8 +95,8 @@ else
         <div class="pagina">
             <div class="sec az" style="margin-top:0">10&nbsp; DECLARACIÓN Y FIRMA</div>
             <p style="margin-top:14px">Declaro que la información proporcionada refleja mi percepción honesta del desempeño y resultados del periodo evaluado. Entiendo que este ejercicio no constituye solicitud aprobada ni garantía de incremento salarial.</p>
-            <p>Nombre y firma del colaborador: @(string.IsNullOrWhiteSpace(D.FirmaNombre) ? "____________________________________" : D.FirmaNombre) &nbsp;&nbsp;&nbsp; Fecha: @(D.FirmaFecha is null ? "__________________" : F(D.FirmaFecha))</p>
-            <p>Fecha de recepción por Capital Humano: @(D.RecepcionRH is null ? "______________________________" : F(D.RecepcionRH))</p>
+            <p>Nombre y firma del colaborador: <span class="lin" style="--n:36">@(string.IsNullOrWhiteSpace(D.FirmaNombre) ? "" : D.FirmaNombre)</span> &nbsp;&nbsp;&nbsp; Fecha: <span class="lin" style="--n:18">@(D.FirmaFecha is null ? "" : F(D.FirmaFecha))</span></p>
+            <p>Fecha de recepción por Capital Humano: <span class="lin" style="--n:30">@(D.RecepcionRH is null ? "" : F(D.RecepcionRH))</span></p>
         </div>
     </div>
 }

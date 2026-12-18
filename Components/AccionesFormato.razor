@@ -36,6 +36,6 @@
     async Task Imprimir()
     {
         if (RutaImprimir is null) await JS.InvokeVoidAsync("window.print");
-        else await JS.InvokeVoidAsync("window.open", RutaImprimir, "_blank");
+        else await JS.InvokeVoidAsync("imprimirHoja", RutaImprimir);
     }
 }

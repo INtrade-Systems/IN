@@ -175,22 +175,10 @@ else
 <p><small>RH resguardará el documento de manera confidencial. Los ajustes obligatorios por ley, contrato o condiciones previamente reconocidas se gestionan de forma independiente.</small></p>
 </section>
 </fieldset>
-<p class="acciones">
-    <button type="button" class="primario" @onclick="Guardar">Guardar</button>
-    @if (Sucio) { <span class="fr-msg fr-sucio">Cambios sin guardar</span> } else if (Mensaje != "") { <span class="fr-msg">@Mensaje</span> }
-    @if (E.Terminada)
-    {
-        <span>Terminado el @E.FechaTerminada?.ToString("dd/MM/yyyy HH:mm"). Solo lectura.</span>
-        <button type="button" @onclick="Reabrir">Reabrir</button>
-    }
-    else
-    {
-        @if (Faltantes != "") { <span style="color:#A32D2D">@Faltantes</span> }
-        <button type="button" @onclick="Terminar">Marcar como terminado</button>
-    }
-    <a href="/evaluacion-anual/@E.Id/imprimir" target="_blank"><button type="button" disabled="@(Sucio || EsNueva)" title="@(Sucio || EsNueva ? "Guarda primero para imprimir" : "")">Imprimir PDF</button></a>
-</p>
-<p><button type="button" data-regresar="/evaluacion-anual">← Regresar</button></p>
+@if (!E.Terminada && Faltantes != "") { <p class="error no-imp">@Faltantes</p> }
+<AccionesFormato OnGuardar="Guardar" Mensaje="@Mensaje" VolverA="/evaluacion-anual" Sucio="Sucio" EsNuevo="EsNueva"
+                 Terminado="E.Terminada" FechaTerminada="E.FechaTerminada" PuedeReabrir="true"
+                 OnTerminar="Terminar" OnReabrir="Reabrir" RutaImprimir="@($"/evaluacion-anual/{E.Id}/imprimir")" />
 
 }
 

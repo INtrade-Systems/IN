@@ -1,0 +1,87 @@
+@page "/salidas/dia/{FechaTxt}/imprimir"
+@attribute [Authorize(Roles = "RH,Direccion,Presidencia,Administrador")]
+@layout PdfLayout
+@using System.Globalization
+@using Evaluaciones.Data
+@using Evaluaciones.Models
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> Factory
+
+<PageTitle>Bitácora de salidas @Dia.ToString("dd/MM/yyyy")</PageTitle>
+<link rel="stylesheet" href="/css/hoja-imp.css" />
+<style>
+    .pdf .bit td, .pdf .bit th { font-size: 7.5pt; padding: 2px 3px; height: 0.26in; }
+    .pdf .firmas { display: flex; justify-content: space-around; margin-top: 0.55in; text-align: center; font-size: 9pt; }
+    .pdf .firmas div { width: 2.6in; border-top: 0.5pt solid #000; padding-top: 3px; }
+</style>
+
+@if (Filas is null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <div class="pdf">
+        <div class="barra">
+            <button onclick="window.print()">Imprimir / guardar como PDF</button>
+            <a href="/salidas/dia/@FechaTxt" data-regresar="/salidas/dia/@FechaTxt">← Regresar</a>
+        </div>
+        @for (int p = 0; p < Paginas; p++)
+        {
+            var pag = p;
+            <div class="pagina">
+                <h1>BITÁCORA DE CONTROL DE SALIDAS DEL PERSONAL</h1>
+                <p class="c" style="margin:0 0 10px">@Dia.ToString("dddd d 'de' MMMM 'de' yyyy", Es)@(Paginas > 1 ? $" · Hoja {pag + 1} de {Paginas}" : "")</p>
+                <table class="bit">
+                    <colgroup><col style="width:5%"><col style="width:16%"><col style="width:12%"><col style="width:17%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:9%"><col style="width:11%"></colgroup>
+                    <tr><th>Folio</th><th>Colaborador</th><th>Área / puesto</th><th>Motivo / destino</th><th>Salida</th><th>Regreso estimado</th><th>Regreso real</th><th>Solicitado (min)</th><th>Tiempo fuera</th><th>Estado</th></tr>
+                    @foreach (var (r, folio) in Filas.Select((r, i) => (r, i + 1)).Skip(pag * PorHoja).Take(PorHoja))
+                    {
+                        <tr>
+                            <td class="c">@folio</td>
+                            <td>@r.Colaborador</td>
+                            <td>@r.AreaPuesto</td>
+                            <td>@r.Motivo@(r.Detalle != "" ? " · " + r.Detalle : "")</td>
+                            <td class="c">@r.HoraSalida?.ToString("HH:mm")</td>
+                            <td class="c">@r.HoraEstimadaRegreso?.ToString("HH:mm")</td>
+                            <td class="c">@r.HoraRegreso?.ToString("HH:mm")</td>
+                            <td class="c">@r.TiempoSolicitadoMin</td>
+                            <td class="c">@r.TiempoFuera</td>
+                            <td class="c">@r.TextoEstado(Ahora)</td>
+                        </tr>
+                    }
+                    @if (Filas.Count == 0) { <tr><td colspan="10" class="c">Sin salidas registradas este día.</td></tr> }
+                </table>
+                @if (pag == Paginas - 1)
+                {
+                    @if (Filas.Any(x => x.Observaciones != ""))
+                    {
+                        <div class="sec">Observaciones de RH</div>
+                        @foreach (var (r, folio) in Filas.Select((r, i) => (r, i + 1)).Where(x => x.r.Observaciones != ""))
+                        {
+                            <p class="p8">Folio @folio (@r.Colaborador): @r.Observaciones</p>
+                        }
+                    }
+                    <p class="nota">Total del día: @Filas.Count @(Filas.Count == 1 ? "salida" : "salidas"). Impreso el @Ahora.ToString("dd/MM/yyyy HH:mm").</p>
+                    <div class="firmas"><div>Elaboró (Recursos Humanos)</div><div>Revisó</div></div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    const int PorHoja = 18;
+    static readonly CultureInfo Es = new("es-MX");
+    [Parameter] public string FechaTxt { get; set; } = "";
+    DateTime Dia = DateTime.Today, Ahora = DateTime.Now;
+    List<SalidaPersonal>? Filas;
+    int Paginas => Math.Max(1, (int)Math.Ceiling((Filas?.Count ?? 0) / (double)PorHoja));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Dia = DateTime.TryParseExact(FechaTxt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.Date : DateTime.Today;
+        await using var db = await Factory.CreateDbContextAsync();
+        Filas = await db.Salidas.AsNoTracking().Where(x => x.Fecha == Dia && x.EstatusSolicitud == "Aprobada").OrderBy(x => x.Id).ToListAsync();
+    }
+}
