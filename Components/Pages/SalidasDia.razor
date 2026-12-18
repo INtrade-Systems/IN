@@ -14,38 +14,32 @@
 
 <PageTitle>Bitácora de salidas</PageTitle>
 <div class="bitacora dia">
-<p class="volver"><a href="/">← Regresar</a></p>
-<h1 class="titulo">Bitácora de control de salidas del personal</h1>
-
-<p class="acciones" style="text-align:left">
-    <button type="button" class="primario" @onclick="@(() => Nav.NavigateTo("/salidas/solicitar"))">Solicitar mi salida</button>
-    <button type="button" @onclick="@(() => Nav.NavigateTo("/mis-salidas"))">Mis solicitudes</button>
-    <button type="button" class="primario" @onclick="@(() => Nav.NavigateTo("/salidas/bitacoras"))">Bitácoras anteriores</button>
-    <button type="button" class="primario" @onclick="@(() => Nav.NavigateTo("/salidas/reportes"))">Reportes</button>
-    <button type="button" @onclick="@(() => Nav.NavigateTo("/salidas/historial"))">Historial y filtros</button>
-    <button type="button" @onclick="@(() => Nav.NavigateTo("/salidas/pendientes"))">Solicitudes pendientes</button>
-    <button type="button" @onclick="@(() => Nav.NavigateTo("/salidas/retardos"))">Retardos por dictaminar@(PorDictaminar > 0 ? $" ({PorDictaminar})" : "")</button>
-    @if (Dia != DateTime.Today) { <button type="button" @onclick="@(() => Nav.NavigateTo("/salidas"))">Ir a la bitácora de hoy</button> }
-</p>
+<p class="volver no-imp"><a href="/">← Regresar</a></p>
+<h1 class="titulo">Bitácora de control de salidas</h1>
+<p class="sub">Registro diario de las salidas autorizadas: hora de salida, regreso y tiempo fuera.</p>
+<SubmenuSalidas Actual="@(Dia == DateTime.Today ? "hoy" : "bitacoras")" Retardos="PorDictaminar" />
 
 <section class="panel">
-    <h4>@(Dia == DateTime.Today ? "Hoja de hoy, " : "Hoja del ")@Dia.ToString("dddd d 'de' MMMM 'de' yyyy", new System.Globalization.CultureInfo("es-MX"))</h4>
-    @if (Filas is { Count: > 0 })
-    {
-        <p class="acciones no-imp" style="text-align:left;margin-top:0">
-            <button type="button" @onclick="ImprimirHoja">Imprimir / PDF</button>
-            <a href="/salidas/dia/@Dia.ToString("yyyy-MM-dd")/excel" download tabindex="-1"><button type="button">Exportar a Excel</button></a>
-        </p>
-    }
+    <div class="panel-cab">
+        <h4>@(Dia == DateTime.Today ? "Hoja de hoy, " : "Hoja del ")@Dia.ToString("dddd d 'de' MMMM 'de' yyyy", new System.Globalization.CultureInfo("es-MX"))</h4>
+        @if (Filas is { Count: > 0 })
+        {
+            <span class="acciones no-imp">
+                <button type="button" @onclick="ImprimirHoja">Imprimir / PDF</button>
+                <a href="/salidas/dia/@Dia.ToString("yyyy-MM-dd")/excel" download tabindex="-1"><button type="button">Exportar a Excel</button></a>
+            </span>
+        }
+    </div>
     @if (Filas is null)
     {
         <p class="vacio">Cargando…</p>
     }
     else
     {
+        <div class="desliza">
         <table class="t grilla dia-t">
-            <colgroup><col style="width:3.5%"><col style="width:12%"><col style="width:9%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:6%"><col style="width:9%"><col style="width:6%"><col style="width:8%"><col style="width:8%"><col style="width:6%"></colgroup>
-            <tr><th>Folio</th><th>Nombre del colaborador</th><th>Área / puesto</th><th>Motivo de salida</th><th>Detalle / destino</th><th>Hora de salida</th><th>Hora estimada de regreso</th><th>Tiempo solicitado (min)</th><th>Hora de regreso</th><th>Tiempo fuera</th><th>Diferencia / estado</th><th>Observaciones / registro RH</th><th></th></tr>
+            <colgroup><col style="width:3.5%"><col style="width:10.5%"><col style="width:8%"><col style="width:6.5%"><col style="width:8%"><col style="width:10%"><col style="width:10%"><col style="width:6%"><col style="width:10%"><col style="width:6%"><col style="width:8%"><col style="width:6.5%"><col style="width:7%"></colgroup>
+            <tr><th class="c">Folio</th><th>Nombre del colaborador</th><th>Área / puesto</th><th>Motivo de salida</th><th>Detalle / destino</th><th>Hora de salida</th><th>Hora estimada de regreso</th><th>Tiempo solicitado (min)</th><th>Hora de regreso</th><th class="c">Tiempo fuera</th><th class="c">Diferencia / estado</th><th>Observaciones / registro RH</th><th></th></tr>
             @for (int i = 0; i < Filas.Count; i++)
             {
                 var r = Filas[i];
@@ -61,15 +55,16 @@
                     <td><input type="number" min="1" max="600" step="1" @bind="r.TiempoSolicitadoMin" @bind:after="r.CalcularEstimada" /></td>
                     <td>
                         <input type="time" @bind="r.HoraRegreso" />
-                        @if (r.HoraSalida is not null && r.HoraRegreso is null) { <button type="button" @onclick="() => Regreso(r)">Regresó</button> }
+                        @if (r.HoraSalida is not null && r.HoraRegreso is null) { <button type="button" class="exito chico" @onclick="() => Regreso(r)">Regresó</button> }
                     </td>
-                    <td class="c @(r.TiempoFuera == "Fuera" ? "fuera" : "")">@r.TiempoFuera @if (Avisos.TryGetValue(r.Id, out var av)) { <br /><small style="color:#A32D2D">@av</small> }</td>
-                    <td class="c" style="@(r.EsExcedido(DateTime.Now) ? "color:#C62828;font-weight:700" : "")">@r.TextoEstado(DateTime.Now)</td>
+                    <td class="c @(r.TiempoFuera == "Fuera" ? "fuera" : "")">@r.TiempoFuera @if (Avisos.TryGetValue(r.Id, out var av)) { <br /><small class="rojo-txt">@av</small> }</td>
+                    <td class="c">@if (r.TextoEstado(DateTime.Now) is { Length: > 0 } est) { <span class="chip @(r.EsExcedido(DateTime.Now) ? "mal" : r.Estado == "Fuera" ? "aviso" : "ok")">@est</span> }</td>
                     <td><input maxlength="500" @bind="r.Observaciones" /></td>
                     <td class="acc"><button type="button" class="peligro" @onclick="() => Eliminar(r, folio)">Eliminar</button></td>
                 </tr>
             }
         </table>
+        </div>
         @if (Filas.Count == 0) { <p class="vacio">Aún no hay salidas en esta hoja.</p> }
         <p class="acciones"><button type="button" class="primario" @onclick="Agregar">+ Nueva salida</button></p>
         <datalist id="nombres">@foreach (var n in Conocidos.Keys) { <option value="@n"></option> }</datalist>
@@ -77,7 +72,7 @@
     }
 </section>
 
-<p class="acciones" style="text-align:left"><button type="button" data-regresar="/">← Regresar</button></p>
+<p class="acciones"><button type="button" class="regresar" data-regresar="/">← Regresar</button></p>
 </div>
 
 @code {

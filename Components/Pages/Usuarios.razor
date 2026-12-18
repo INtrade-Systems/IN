@@ -12,7 +12,7 @@
 <p class="sub">Las cuentas se crean cuando cada persona se registra y confirma su correo. Aquí se administran las cuentas.</p>
 @if (Aviso != "") { <p class="aviso">@Aviso</p> }
 <table class="t lista">
-    <tr><th>Nombre</th><th>Correo</th><th>Área / puesto</th><th>Rol</th><th>Estado</th><th></th></tr>
+    <tr><th>Nombre</th><th>Correo</th><th>Área / puesto</th><th>Rol</th><th class="c">Estado</th><th></th></tr>
     @foreach (var u in Lista)
     {
         <tr>
@@ -28,7 +28,7 @@
                 @if (ConfirmarId == u.Id)
                 {
                     <span class="confirma">¿Eliminar a @u.Nombre?</span>
-                    <button type="button" class="peligro" @onclick="() => Eliminar(u)">Sí, eliminar</button>
+                    <button type="button" class="peligro lleno" @onclick="() => Eliminar(u)">Sí, eliminar</button>
                     <button type="button" @onclick="() => ConfirmarId = 0">Cancelar</button>
                 }
                 else
@@ -47,7 +47,7 @@
         <button type="button" disabled="@Respaldando" @onclick="RespaldarAhora">@(Respaldando ? "Respaldando…" : "Respaldar ahora")</button>
     </div>
 }
-<p><button type="button" data-regresar="/">← Regresar</button></p>
+<p><button type="button" class="regresar" data-regresar="/">← Regresar</button></p>
 
 @code {
     [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }

@@ -34,7 +34,7 @@
 </table>
 @if (!Lista.Any()) { <p class="vacio">Aún no hay evaluaciones. Crea la primera con “Nueva evaluación”.</p> }
 
-<p><button type="button" data-regresar="/">← Regresar</button></p>
+<p><button type="button" class="regresar" data-regresar="/">← Regresar</button></p>
 
 @code {
     List<Evaluacion> Lista = new();

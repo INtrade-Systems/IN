@@ -23,20 +23,23 @@
 else
 {
 <section class="panel">
-    <table class="t">
+    <table class="t fr-kv">
         <tr><th>Folio</th><td>@Folio</td><th>Fecha</th><td><input type="date" @bind="S.Fecha" /></td></tr>
         <tr><th>Nombre del colaborador</th><td><input data-solo="texto" maxlength="200" @bind="S.Colaborador" /></td><th>Área / puesto</th><td><input maxlength="200" @bind="S.AreaPuesto" /></td></tr>
         <tr><th>Motivo de salida</th><td><input maxlength="100" @bind="S.Motivo" /></td><th>Detalle / destino</th><td><input maxlength="300" @bind="S.Detalle" /></td></tr>
         <tr><th>Hora de salida</th><td><input type="time" @bind="S.HoraSalida" @bind:after="S.CalcularEstimada" /></td><th>Hora de regreso</th><td><input type="time" @bind="S.HoraRegreso" /></td></tr>
         <tr><th>Hora estimada de regreso</th><td><input type="time" @bind="S.HoraEstimadaRegreso" @bind:after="S.CalcularSolicitado" /></td><th>Tiempo solicitado (min)</th><td><input type="number" min="1" max="600" step="1" @bind="S.TiempoSolicitadoMin" @bind:after="S.CalcularEstimada" /></td></tr>
-        <tr><th>Diferencia / estado</th><td colspan="3" style="@(S.EsExcedido(DateTime.Now) ? "color:#C62828;font-weight:700" : "")">@S.TextoEstado(DateTime.Now)</td></tr>
-        <tr><th>Tiempo fuera</th><td colspan="3"><b>@S.TiempoFuera</b> @if (!string.IsNullOrEmpty(Aviso)) { <span style="color:#A32D2D">@Aviso</span> }</td></tr>
+        <tr><th>Diferencia / estado</th><td colspan="3">@if (S.TextoEstado(DateTime.Now) is { Length: > 0 } est) { <span class="chip @(S.EsExcedido(DateTime.Now) ? "mal" : S.Estado == "Fuera" ? "aviso" : "ok")">@est</span> }</td></tr>
+        <tr><th>Tiempo fuera</th><td colspan="3"><b>@S.TiempoFuera</b> @if (!string.IsNullOrEmpty(Aviso)) { <span class="rojo-txt">@Aviso</span> }</td></tr>
         <tr><th>Observaciones / registro RH</th><td colspan="3"><input maxlength="500" @bind="S.Observaciones" /></td></tr>
     </table>
-    <p><button type="button" @onclick="RegresoAhora">Registrar regreso ahora</button></p>
+    <div class="acciones">
+        <button type="button" class="peligro" @onclick="Eliminar">Eliminar salida</button>
+        <span class="espacio"></span>
+        <button type="button" class="exito" @onclick="RegresoAhora">Registrar regreso ahora</button>
+    </div>
 </section>
-<p class="acciones"><button type="button" class="peligro" @onclick="Eliminar">Eliminar salida</button></p>
-<p><button type="button" data-regresar="@("/salidas/dia/" + S.Fecha.ToString("yyyy-MM-dd"))">← Regresar</button></p>
+<p><button type="button" class="regresar" data-regresar="@("/salidas/dia/" + S.Fecha.ToString("yyyy-MM-dd"))">← Regresar</button></p>
 }
 
 @code {

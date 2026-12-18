@@ -15,7 +15,7 @@
 </div>
 
 <table class="t lista">
-    <tr><th>Fecha</th><th>Motivo de salida</th><th>Detalle / destino</th><th>Hora de salida</th><th>Tiempo solicitado</th><th>Autoriza</th><th>Estatus</th><th>Hora de regreso</th><th>Diferencia / estado</th></tr>
+    <tr><th>Fecha</th><th>Motivo de salida</th><th>Detalle / destino</th><th class="c">Hora de salida</th><th class="c">Tiempo solicitado</th><th>Autoriza</th><th>Estatus</th><th class="c">Hora de regreso</th><th class="c">Diferencia / estado</th></tr>
     @foreach (var s in Lista)
     {
         <tr>
@@ -29,7 +29,7 @@
             <td class="c">
                 @if (s.HoraRegreso is not null) { @s.HoraRegreso?.ToString("HH:mm") }
                 else if (s.EstatusSolicitud == "Aprobada" && s.HoraSalida is not null && s.Fecha.Date == DateTime.Today)
-                { <button type="button" class="primario" @onclick="() => YaRegrese(s)">Ya regresé</button> }
+                { <button type="button" class="exito" @onclick="() => YaRegrese(s)">Ya regresé</button> }
             </td>
             <td class="c">@if (s.EstatusSolicitud == "Aprobada" && s.TextoEstado(DateTime.Now) is { Length: > 0 } est) { <span class="chip @(s.EsExcedido(DateTime.Now) ? "mal" : s.Estado == "Fuera" ? "aviso" : "ok")">@est</span> }</td>
         </tr>
@@ -37,7 +37,7 @@
 </table>
 @if (Aviso != "") { <p class="error">@Aviso</p> }
 @if (!Lista.Any()) { <p class="vacio">Aún no has solicitado ninguna salida.</p> }
-<p><button type="button" data-regresar="/">← Regresar</button></p>
+<p><button type="button" class="regresar" data-regresar="/">← Regresar</button></p>
 
 @code {
     [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }

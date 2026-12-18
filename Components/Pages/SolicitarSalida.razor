@@ -13,7 +13,7 @@
 <p class="sub">La solicitud llega a Recursos Humanos si dura @Limite minutos o menos, y a Dirección si dura más.</p>
 
 <section class="panel">
-    <table class="t">
+    <table class="t fr-kv">
         <tr><th>Nombre del colaborador</th><td>@Nombre</td><th>Área / puesto</th><td><input maxlength="200" @bind="Area" /></td></tr>
         <tr><th>Motivo de salida</th><td><input list="motivos" maxlength="100" @bind="Motivo" /></td><th>Detalle / destino</th><td><input maxlength="300" @bind="Detalle" /></td></tr>
         <tr><th>Hora de salida</th><td><input type="time" @bind="HoraSalida" /></td><th>Tiempo solicitado (min)</th><td><input type="number" min="1" max="600" step="1" @bind="Minutos" /></td></tr>
@@ -23,7 +23,7 @@
     @if (Aviso != "") { <p class="error">@Aviso</p> }
     <p class="acciones"><button type="button" class="primario" @onclick="Enviar" disabled="@Enviando">Enviar solicitud</button></p>
 </section>
-<p><button type="button" data-regresar="/mis-salidas">← Regresar</button></p>
+<p><button type="button" class="regresar" data-regresar="/mis-salidas">← Regresar</button></p>
 
 @code {
     [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }

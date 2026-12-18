@@ -1,0 +1,31 @@
+@* Navegación del módulo de Salidas: las mismas pestañas en todas sus pantallas. *@
+@inject RetardoService RetardoSrv
+
+<nav class="subnav no-imp" aria-label="Secciones de salidas">
+    <a href="/salidas" class="@Clase("hoy")">Bitácora de hoy</a>
+    <a href="/salidas/pendientes" class="@Clase("pendientes")">Solicitudes pendientes</a>
+    <a href="/salidas/retardos" class="@Clase("retardos")">Retardos por dictaminar @if (Cuenta > 0) { <span class="cuenta" aria-label="@Cuenta pendientes">@Cuenta</span> }</a>
+    <a href="/salidas/bitacoras" class="@Clase("bitacoras")">Bitácoras anteriores</a>
+    <a href="/salidas/historial" class="@Clase("historial")">Historial</a>
+    <a href="/salidas/reportes" class="@Clase("reportes")">Reportes</a>
+    <span class="separa" aria-hidden="true"></span>
+    <a href="/mis-salidas" class="@Clase("mias")">Mis salidas</a>
+</nav>
+
+@code {
+    [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }
+    /// hoy | pendientes | retardos | bitacoras | historial | reportes | mias
+    [Parameter] public string Actual { get; set; } = "";
+    /// Si la pantalla ya conoce cuántos retardos hay por dictaminar, lo pasa aquí; si no, se cuenta solo.
+    [Parameter] public int? Retardos { get; set; }
+    int calculado;
+    int Cuenta => Retardos ?? calculado;
+
+    string? Clase(string clave) => clave == Actual ? "activo" : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Retardos is null && AuthTask is not null)
+            calculado = await RetardoSrv.PendientesAsync((await AuthTask).User.FindFirstValue(ClaimTypes.Role) ?? "");
+    }
+}

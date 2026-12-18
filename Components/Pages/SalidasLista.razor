@@ -9,31 +9,29 @@
 @inject IJSRuntime JS
 
 <PageTitle>Historial de salidas</PageTitle>
-<p class="volver"><a href="/salidas">← Regresar</a></p>
 <div class="bitacora">
-    <div class="bit-cab">
-        <div class="bit-marca">INTRADE <span>|</span> RECURSOS HUMANOS</div>
-    </div>
-    <div class="encabezado">
-        <h1 class="titulo">Historial de salidas</h1>
-    </div>
+    <p class="volver no-imp"><a href="/salidas">← Regresar</a></p>
+    <h1 class="titulo">Historial de salidas</h1>
+    <p class="sub">Todas las salidas aprobadas. Filtra por fechas, persona o estado.</p>
+    <SubmenuSalidas Actual="historial" />
 
-    <p>
-        Desde <input type="date" @bind="Desde" @bind:after="Cargar" />
-        Hasta <input type="date" @bind="Hasta" @bind:after="Cargar" />
-        Colaborador <input @bind="Nombre" @bind:event="oninput" @bind:after="Cargar" />
-        Estado
+    <div class="filtros">
+        <label>Desde <input type="date" @bind="Desde" @bind:after="Cargar" /></label>
+        <label>Hasta <input type="date" @bind="Hasta" @bind:after="Cargar" /></label>
+        <label>Colaborador <input type="search" @bind="Nombre" @bind:event="oninput" @bind:after="Cargar" /></label>
+        <label>Estado
         <select @bind="Estado" @bind:after="Cargar">
             <option value="">Todos</option>
             <option value="A tiempo">A tiempo</option>
             <option value="Excedió">Excedió</option>
             <option value="Regresó antes">Regresó antes</option>
-        </select>
-        <button @onclick="Limpiar">Limpiar filtros</button>
-    </p>
+        </select></label>
+        <button type="button" class="regresar" @onclick="Limpiar">Limpiar filtros</button>
+    </div>
 
+    <div class="desliza">
     <table class="t lista grilla">
-        <tr><th>Folio</th><th>Fecha</th><th>Nombre del colaborador</th><th>Área / puesto</th><th>Motivo de salida</th><th>Detalle / destino</th><th>Hora de salida</th><th>Hora de regreso</th><th>Tiempo solicitado</th><th>Tiempo fuera</th><th>Diferencia / estado</th><th>Observaciones / registro RH</th><th></th></tr>
+        <tr><th class="c">Folio</th><th>Fecha</th><th>Nombre del colaborador</th><th>Área / puesto</th><th>Motivo de salida</th><th>Detalle / destino</th><th class="c">Hora de salida</th><th class="c">Hora de regreso</th><th class="c">Tiempo solicitado</th><th class="c">Tiempo fuera</th><th class="c">Diferencia / estado</th><th>Observaciones / registro RH</th><th></th></tr>
         @foreach (var s in Lista)
         {
             <tr>
@@ -47,7 +45,7 @@
                 <td class="c">@Hora(s.HoraRegreso)</td>
                 <td class="c">@(s.TiempoSolicitadoMin is int sm ? $"{sm} min" : "")</td>
                 <td class="c @(s.TiempoFuera == "Fuera" ? "fuera" : "")">@s.TiempoFuera</td>
-                <td class="c" style="@(s.EsExcedido(DateTime.Now) ? "color:#C62828;font-weight:700" : "")">@s.TextoEstado(DateTime.Now)</td>
+                <td class="c">@if (s.TextoEstado(DateTime.Now) is { Length: > 0 } est) { <span class="chip @(s.EsExcedido(DateTime.Now) ? "mal" : s.Estado == "Fuera" ? "aviso" : "ok")">@est</span> }</td>
                 <td>@s.Observaciones</td>
                 <td class="acc">
                     <a href="/salidas/@s.Id" class="enlace">Abrir</a>
@@ -63,8 +61,9 @@
             }
         }
     </table>
-    @if (Filtrando && !Lista.Any()) { <p class="vacio">No hay salidas con esos filtros.</p> }
-    <p><button type="button" data-regresar="/salidas">← Regresar</button></p>
+    </div>
+    @if (!Lista.Any()) { <p class="vacio">@(Filtrando ? "No hay salidas con esos filtros." : "Aún no hay salidas registradas.")</p> }
+    <p><button type="button" class="regresar" data-regresar="/salidas">← Regresar</button></p>
 </div>
 
 @code {

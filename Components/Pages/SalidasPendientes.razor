@@ -11,9 +11,10 @@
 <p class="volver"><a href="/salidas">← Regresar</a></p>
 <h1 class="titulo">Solicitudes de salida pendientes</h1>
 <p class="sub">@(Todo ? "Como " + (Yo_.Rol == Roles.Presidencia ? "Presidencia" : "administrador") + " puedes ver, autorizar o anular cualquier solicitud." : Yo_.Rol == Roles.RH ? "Recursos Humanos autoriza salidas de hasta " + Limite + " minutos." : "Dirección autoriza salidas de más de " + Limite + " minutos.")</p>
+<SubmenuSalidas Actual="pendientes" />
 
 <table class="t lista">
-    <tr><th>Fecha</th><th>Colaborador</th><th>Área / puesto</th><th>Motivo de salida</th><th>Detalle / destino</th><th>Hora de salida</th><th>Tiempo solicitado</th><th>Regreso estimado</th><th></th></tr>
+    <tr><th>Fecha</th><th>Colaborador</th><th>Área / puesto</th><th>Motivo de salida</th><th>Detalle / destino</th><th class="c">Hora de salida</th><th class="c">Tiempo solicitado</th><th class="c">Regreso estimado</th><th></th></tr>
     @foreach (var s in Lista)
     {
         <tr>
@@ -29,7 +30,7 @@
                 @if (s.SolicitanteId == Yo_.Id) { <small>Tu propia solicitud: la debe resolver otra persona</small> }
                 else
                 {
-                    <button type="button" class="primario" @onclick="() => Resolver(s, true)">Aprobar</button>
+                    <button type="button" class="exito" @onclick="() => Resolver(s, true)">Aprobar</button>
                     <button type="button" class="peligro" @onclick="() => Resolver(s, false)">Rechazar</button>
                 }
             </td>
@@ -39,9 +40,9 @@
 @if (!Lista.Any()) { <p class="vacio">No hay solicitudes pendientes.</p> }
 @if (Vigentes.Any())
 {
-    <h2 class="titulo" style="font-size:18px">Aprobadas sin regreso registrado</h2>
+    <h2 class="seccion">Aprobadas sin regreso registrado</h2>
     <table class="t lista">
-        <tr><th>Fecha</th><th>Colaborador</th><th>Motivo de salida</th><th>Hora de salida</th><th>Tiempo solicitado</th><th></th></tr>
+        <tr><th>Fecha</th><th>Colaborador</th><th>Motivo de salida</th><th class="c">Hora de salida</th><th class="c">Tiempo solicitado</th><th></th></tr>
         @foreach (var s in Vigentes)
         {
             <tr>
@@ -53,7 +54,7 @@
     </table>
 }
 @if (Aviso != "") { <p class="error">@Aviso</p> }
-<p><button type="button" data-regresar="/salidas">← Regresar</button></p>
+<p><button type="button" class="regresar" data-regresar="/salidas">← Regresar</button></p>
 
 @code {
     [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }

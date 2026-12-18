@@ -5,13 +5,18 @@
 @inject NavigationManager Nav
 @inject IConfiguration Cfg
 
-<div class="app@(EsFormato ? "" : " tema-app")">
+<div class="app">
     <a class="saltar" href="#contenido">Saltar al contenido</a>
     <header class="barra">
         <a href="/" class="marca"><b>IN</b>trade <span>Recursos Humanos</span></a>
         @if (Nombre != "")
         {
-            <nav class="barra-der">
+            <button type="button" class="menu-btn" aria-expanded="@(MenuAbierto ? "true" : "false")" aria-controls="menu-principal" @onclick="() => MenuAbierto = !MenuAbierto">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">@if (MenuAbierto) { <path d="M6 6l12 12M18 6L6 18" /> } else { <path d="M4 7h16M4 12h16M4 17h16" /> }</svg>
+                Menú
+                @if (NoLeidas > 0) { <span class="contador-menu">@(NoLeidas > 99 ? "99+" : NoLeidas.ToString())</span> }
+            </button>
+            <nav id="menu-principal" class="barra-der@(MenuAbierto ? " abierto" : "")" aria-label="Menú principal">
                 <span class="quien"><span class="quien-ini" aria-hidden="true">@Inicial</span><span class="quien-txt">@Nombre <small>@Rol</small></span></span>
                 <NavLink href="/directorio" class="nav-enlace" ActiveClass="activo">Directorio</NavLink>
                 <NavLink href="/notificaciones" class="nav-enlace nav-campana" ActiveClass="activo" title="Notificaciones" aria-label="@EtiquetaCampana">
@@ -50,7 +55,7 @@
     </footer>
 </div>
 
-<div id="blazor-error-ui" data-nosnippet style="display:none;background:#ffc;padding:6px;position:fixed;bottom:0;left:0;right:0">
+<div id="blazor-error-ui" data-nosnippet style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:60;padding:12px 20px;background:#FDEEEC;color:#9F2E22;border-top:1px solid #EBC1BC;font-family:Segoe UI,sans-serif">
     Ocurrió un error. <a href="." class="reload">Recargar</a> <span class="dismiss">🗙</span>
 </div>
 
@@ -59,17 +64,8 @@
     void Reintentar() => Limite?.Recover();
     string Nombre = "", Rol = "";
 
-    // Los formatos (evaluación anual y hojas de la bitácora) llevan su propio diseño; el resto de la app usa la paleta de TrackIN.
-    bool EsFormato
-    {
-        get
-        {
-            var r = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
-            if (r.StartsWith("evaluacion-anual") || r.StartsWith("autoevaluacion") || r.StartsWith("bitacora-desempeno") || r.StartsWith("dictamen-salarial")) return true;
-            return r.StartsWith("salidas") && r != "salidas/solicitar" && r != "salidas/pendientes" && r != "salidas/retardos";
-        }
-    }
     int UsuarioId, NoLeidas;
+    bool MenuAbierto;   // menú plegable en pantallas chicas
     string Inicial => Nombre.Trim() is { Length: > 0 } n ? n[..1].ToUpperInvariant() : "?";
     string EtiquetaCampana => NoLeidas > 0 ? $"Notificaciones, {NoLeidas} sin leer" : "Notificaciones";
 
@@ -96,7 +92,7 @@
 
     async void AlCambiar(object? s, LocationChangedEventArgs e)
     {
-        try { await InvokeAsync(() => Limite?.Recover()); await Contar(); await InvokeAsync(StateHasChanged); } catch { }
+        try { MenuAbierto = false; await InvokeAsync(() => Limite?.Recover()); await Contar(); await InvokeAsync(StateHasChanged); } catch { }
     }
 
     public void Dispose() => Nav.LocationChanged -= AlCambiar;

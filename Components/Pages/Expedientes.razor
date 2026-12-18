@@ -16,14 +16,14 @@
         <input type="search" placeholder="Buscar colaborador" @bind="Buscar" @bind:event="oninput" />
     </div>
     <table class="t lista">
-        <tr><th>Colaborador</th><th>Área / puesto</th><th>Documentos</th><th></th></tr>
+        <tr><th>Colaborador</th><th>Área / puesto</th><th class="c">Documentos</th><th></th></tr>
         @foreach (var u in Personas.Where(p => Buscar == "" || p.Nombre.Contains(Buscar, StringComparison.CurrentCultureIgnoreCase)))
         {
             <tr>
                 <td>@u.Nombre</td>
                 <td>@u.AreaPuesto</td>
-                <td>@(Conteo.GetValueOrDefault(u.Id))</td>
-                <td><a href="/expedientes/@u.Id">Ver expediente</a></td>
+                <td class="c">@(Conteo.GetValueOrDefault(u.Id))</td>
+                <td class="acc"><a href="/expedientes/@u.Id" class="enlace">Ver expediente</a></td>
             </tr>
         }
     </table>
@@ -40,21 +40,21 @@ else
     }
     @foreach (var g in Docs.GroupBy(d => d.Periodo).OrderByDescending(g => g.Key))
     {
-        <h2 class="fr-sec">Periodo @(g.Key == "" ? "sin indicar" : g.Key)</h2>
+        <h2 class="seccion">Periodo @(g.Key == "" ? "sin indicar" : g.Key)</h2>
         <table class="t lista">
             <tr><th>Documento</th><th>Estado</th><th>Última modificación</th><th></th></tr>
             @foreach (var d in g.OrderBy(d => d.Codigo))
             {
                 <tr>
                     <td>@d.Codigo · @d.Titulo</td>
-                    <td>@d.Estado</td>
+                    <td><span class="chip @(d.Estado == EstadosFormato.Terminado ? "ok" : "gris")">@d.Estado</span></td>
                     <td>@d.Fecha.ToString("dd/MM/yyyy")</td>
-                    <td><a href="@d.Enlace">Abrir</a></td>
+                    <td class="acc"><a href="@d.Enlace" class="enlace">Abrir</a></td>
                 </tr>
             }
         </table>
     }
-    <p><button type="button" data-regresar="/expedientes">← Regresar</button></p>
+    <p><button type="button" class="regresar" data-regresar="/expedientes">← Regresar</button></p>
 }
 
 @code {

@@ -3,35 +3,39 @@
 @inject IJSRuntime JS
 
 <p class="volver no-imp"><a href="/">← Regresar</a></p>
-<div class="formato">
-    <EncabezadoFormato Codigo="@Codigo" Titulo="@Titulo" Nota="@Subtitulo" />
-    @if (!permitido)
-    {
-        <p class="fr-nota">Tu rol no tiene acceso a este formato.</p>
-    }
-    else
-    {
-        <p class="fr-acciones"><button type="button" class="primario" disabled="@ocupado" @onclick="Nuevo">+ Nuevo</button></p>
-        <table class="fr-t">
-            <tr><th>Colaborador</th><th>Periodo</th><th>Estado</th><th>Última modificación</th><th></th></tr>
-            @foreach (var r in Lista)
-            {
-                <tr>
-                    <td>@(r.Colaborador == "" ? "(sin nombre)" : r.Colaborador)</td>
-                    <td>@r.Periodo</td>
-                    <td>@r.Estado</td>
-                    <td>@r.FechaModificacion.ToString("dd/MM/yyyy HH:mm")</td>
-                    <td class="fr-der">
-                        <button type="button" @onclick="() => Abrir(r)">Abrir</button>
-                        <button type="button" class="peligro" @onclick="() => Borrar(r)">Eliminar</button>
-                    </td>
-                </tr>
-            }
-        </table>
-        @if (!Lista.Any()) { <p class="fr-nota">Aún no hay registros.</p> }
-    }
-    <p class="fr-acciones no-imp"><button type="button" data-regresar="/">← Regresar</button></p>
+<div class="encabezado">
+    <h1 class="titulo">@Titulo</h1>
+    @if (permitido) { <button type="button" class="primario" disabled="@ocupado" @onclick="Nuevo">+ Nuevo</button> }
 </div>
+@if (!string.IsNullOrEmpty(Subtitulo)) { <p class="sub">@Subtitulo</p> }
+@if (!permitido)
+{
+    <p class="vacio">Tu rol no tiene acceso a este formato.</p>
+}
+else if (!Lista.Any())
+{
+    <p class="vacio">Aún no hay registros. Crea el primero con “+ Nuevo”.</p>
+}
+else
+{
+    <table class="t lista">
+        <tr><th>Colaborador</th><th>Periodo</th><th>Estado</th><th>Última modificación</th><th></th></tr>
+        @foreach (var r in Lista)
+        {
+            <tr>
+                <td>@(r.Colaborador == "" ? "(sin nombre)" : r.Colaborador)</td>
+                <td>@r.Periodo</td>
+                <td><span class="chip @(r.Terminado ? "ok" : "gris")">@r.Estado</span></td>
+                <td>@r.FechaModificacion.ToString("dd/MM/yyyy HH:mm")</td>
+                <td class="acc">
+                    <button type="button" @onclick="() => Abrir(r)">Abrir</button>
+                    <button type="button" class="peligro" @onclick="() => Borrar(r)">Eliminar</button>
+                </td>
+            </tr>
+        }
+    </table>
+}
+<p><button type="button" class="regresar" data-regresar="/">← Regresar</button></p>
 
 @code {
     [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }

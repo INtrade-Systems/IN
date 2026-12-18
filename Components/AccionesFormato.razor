@@ -1,21 +1,23 @@
+@* Barra de acciones de los formatos. Izquierda: regresar. Derecha, de menos a más importante: imprimir, estado y guardar. *@
 <div class="fr-acciones no-imp">
-    <button type="button" class="primario" disabled="@(Ocupado || Terminado)" @onclick="OnGuardar">Guardar</button>
+    <button type="button" class="regresar" data-regresar="@VolverA">← Regresar</button>
+    <span class="espacio"></span>
+    @if (Sucio) { <span class="fr-msg fr-sucio">Cambios sin guardar</span> }
+    else if (!string.IsNullOrEmpty(Mensaje)) { <span class="fr-msg">@Mensaje</span> }
+    <button type="button" disabled="@(RutaImprimir is not null && (EsNuevo || Sucio))" title="@(RutaImprimir is not null && (EsNuevo || Sucio) ? "Guarda primero para imprimir" : null)" @onclick="Imprimir">Imprimir / PDF</button>
     @if (OnTerminar.HasDelegate)
     {
         if (Terminado)
         {
             <span class="chip ok">Terminado @FechaTerminada?.ToString("dd/MM/yyyy")</span>
-            if (PuedeReabrir) { <button type="button" disabled="@Ocupado" @onclick="OnReabrir">Reabrir</button> }
+            if (PuedeReabrir) { <button type="button" class="atencion" disabled="@Ocupado" @onclick="OnReabrir" title="Vuelve a permitir cambios">Reabrir</button> }
         }
         else
         {
-            <button type="button" disabled="@Ocupado" @onclick="OnTerminar">Marcar como terminado</button>
+            <button type="button" class="exito" disabled="@Ocupado" @onclick="OnTerminar">Marcar como terminado</button>
         }
     }
-    <button type="button" disabled="@(RutaImprimir is not null && (EsNuevo || Sucio))" title="@(RutaImprimir is not null && (EsNuevo || Sucio) ? "Guarda primero para imprimir" : null)" @onclick="Imprimir">Imprimir / PDF</button>
-    <button type="button" data-regresar="@VolverA">← Regresar</button>
-    @if (Sucio) { <span class="fr-msg fr-sucio">Cambios sin guardar</span> }
-    else if (!string.IsNullOrEmpty(Mensaje)) { <span class="fr-msg">@Mensaje</span> }
+    @if (!Terminado) { <button type="button" class="primario" disabled="@Ocupado" @onclick="OnGuardar">Guardar</button> }
 </div>
 
 @code {

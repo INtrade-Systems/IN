@@ -14,7 +14,7 @@
     </div>
     <div class="notif-acciones">
         <button type="button" @onclick="TodasLeidas" disabled="@(NoLeidas == 0)">Marcar todas como leídas</button>
-        <button type="button" @onclick="BorrarLeidas" disabled="@(!Lista.Any(x => x.Leida))">Borrar leídas</button>
+        <button type="button" class="peligro" @onclick="BorrarLeidas" disabled="@(!Lista.Any(x => x.Leida))">Borrar leídas</button>
     </div>
 </div>
 
@@ -38,16 +38,16 @@ else
                     </div>
                     <p>@n.Mensaje</p>
                     <div class="notif-pie">
-                        @if (n.Enlace != "") { <button type="button" class="primario" @onclick="() => Abrir(n)">Abrir</button> }
-                        @if (!n.Leida) { <button type="button" @onclick="() => Leer(n)">Marcar como leída</button> }
-                        <button type="button" class="notif-x" aria-label="Eliminar notificación" @onclick="() => Borrar(n)">Eliminar</button>
+                        @if (n.Enlace != "") { <button type="button" class="primario chico" @onclick="() => Abrir(n)">Abrir</button> }
+                        @if (!n.Leida) { <button type="button" class="fantasma" @onclick="() => Leer(n)">Marcar como leída</button> }
+                        <button type="button" class="notif-x peligro fantasma" aria-label="Eliminar notificación" @onclick="() => Borrar(n)">Eliminar</button>
                     </div>
                 </div>
             </li>
         }
     </ul>
 }
-<p class="volver"><a href="/">← Regresar</a></p>
+<p><button type="button" class="regresar" data-regresar="/">← Regresar</button></p>
 
 @code {
     [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }

@@ -9,14 +9,9 @@
 
 <PageTitle>Evaluación Anual de Desempeño</PageTitle>
 
-<p class="volver"><a href="/evaluacion-anual">← Regresar</a></p>
-<div class="cod">
-    Código: FR-RH-001<br />
-    Versión: 01<br />
-    Uso confidencial<br />
-    Periodicidad: aniversario laboral
-</div>
-<h1 class="titulo">Evaluación anual de desempeño</h1>
+<p class="volver no-imp"><a href="/evaluacion-anual">← Regresar</a></p>
+<div class="formato">
+<EncabezadoFormato Codigo="FR-RH-001" Titulo="Evaluación anual de desempeño" Nota="Periodicidad: aniversario laboral." />
 
 @if (E is null)
 {
@@ -29,10 +24,10 @@ else
     <div class="r-clas"><b>@E.Clasificacion</b><small>@E.Factores.Count(f => f.Calif.HasValue) de @E.Factores.Count factores calificados</small></div>
     <div class="r-barra"><i style="width:@(Math.Clamp(E.PuntuacionTotal, 0, 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></i></div>
 </div>
-<fieldset disabled="@E.Terminada" style="border:0;padding:0;margin:0;min-width:0">
+<fieldset disabled="@E.Terminada" class="fr-bloque">
 <section class="panel">
 <h4>01 Datos generales</h4>
-<table class="t">
+<table class="t fr-kv">
     <tr><th>Colaborador</th><td><ElegirEmpleado @bind-Value="E.EmpleadoId" NombreAnterior="@E.Colaborador" AlElegir="@(e => { E.Colaborador = e.Nombre; if (E.Puesto == "") E.Puesto = e.AreaPuesto; })" /></td><th>Puesto</th><td><input @bind="E.Puesto" /></td></tr>
     <tr><th>Departamento</th><td><input @bind="E.Departamento" /></td><th>Jefe inmediato</th><td><input data-solo="texto" @bind="E.JefeInmediato" /></td></tr>
     <tr><th>Fecha de ingreso</th><td><input data-max="hoy" type="date" @bind="E.FechaIngreso" /></td><th>Aniversario laboral</th><td>@E.Aniversario?.ToString("yyyy-MM-dd")</td></tr>
@@ -65,7 +60,7 @@ else
     <tr>
         <th>RESULTADO TOTAL</th>
         <th>@E.PesoTotal%</th>
-        <th style="color:red">@(E.PesoTotal != 100 ? "Los porcentajes deben sumar 100%" : "")</th>
+        <th class="error">@(E.PesoTotal != 100 ? "Los porcentajes deben sumar 100%" : "")</th>
         <th></th>
         <th>@E.PuntuacionTotal.ToString("0.00")</th>
     </tr>
@@ -77,7 +72,7 @@ else
 {
     <p>
         @if (ar.EsImagen) { <img src="@ar.DataUri" alt="@ar.Nombre" style="max-height:80px;vertical-align:middle" /> }
-        @ar.Nombre <button type="button" @onclick="() => Quitar(ar)">Quitar</button>
+        @ar.Nombre <button type="button" class="peligro chico" @onclick="() => Quitar(ar)">Quitar</button>
     </p>
 }
 
@@ -118,7 +113,7 @@ else
 <section class="panel">
 <h4>07 Revisión salarial (uso exclusivo de RH y Dirección)</h4>
 <p>La evaluación de desempeño es un insumo para la revisión salarial; el resultado no constituye autorización ni derecho automático a incremento.</p>
-<table class="t">
+<table class="t fr-kv">
     <tr>
         <th>Sueldo mensual actual</th><td>$ <input type="number" min="0" step="any" @bind="E.SueldoActual" @bind:event="oninput" @bind:after="E.CambioPct" /></td>
         <th>Último ajuste salarial</th><td><input type="date" @bind="E.UltimoAjuste" /></td>
@@ -181,6 +176,7 @@ else
                  OnTerminar="Terminar" OnReabrir="Reabrir" RutaImprimir="@($"/evaluacion-anual/{E.Id}/imprimir")" />
 
 }
+</div>
 
 @code {
     static readonly Dictionary<int, string> Escala = new() { [1] = "Deficiente", [2] = "Bajo", [3] = "Satisfactorio", [4] = "Muy bueno", [5] = "Sobresaliente" };

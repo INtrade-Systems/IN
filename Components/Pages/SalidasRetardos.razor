@@ -11,10 +11,11 @@
 <p class="volver"><a href="/salidas">← Regresar</a></p>
 <h1 class="titulo">Retardos por dictaminar</h1>
 <p class="sub">Alguien regresó después del tiempo que pidió. RH, Dirección o Presidencia deciden si se aplica una sanción o se deja pasar.</p>
+<SubmenuSalidas Actual="retardos" />
 
-<h3>Pendientes</h3>
+<h2 class="seccion">Pendientes</h2>
 <table class="t lista">
-    <tr><th>Fecha</th><th>Colaborador</th><th>Motivo</th><th>Salida</th><th>Regreso</th><th>Pidió</th><th>Estuvo fuera</th><th>Tarde</th><th>Notas del dictamen</th><th></th></tr>
+    <tr><th>Fecha</th><th>Colaborador</th><th>Motivo</th><th class="c">Salida</th><th class="c">Regreso</th><th class="c">Pidió</th><th class="c">Estuvo fuera</th><th class="c">Tarde</th><th>Notas del dictamen</th><th></th></tr>
     @foreach (var s in Pend)
     {
         <tr>
@@ -37,9 +38,9 @@
 @if (!Pend.Any()) { <p class="vacio">No hay retardos pendientes.</p> }
 @if (Aviso != "") { <p class="error">@Aviso</p> }
 
-<h3>Dictaminados</h3>
+<h2 class="seccion">Dictaminados</h2>
 <table class="t lista">
-    <tr><th>Fecha</th><th>Colaborador</th><th>Tarde</th><th>Dictamen</th><th>Notas</th><th>Dictaminó</th><th>El</th></tr>
+    <tr><th>Fecha</th><th>Colaborador</th><th class="c">Tarde</th><th>Dictamen</th><th>Notas</th><th>Dictaminó</th><th>El</th></tr>
     @foreach (var s in Hechos)
     {
         <tr>
@@ -50,7 +51,7 @@
     }
 </table>
 @if (!Hechos.Any()) { <p class="vacio">Aún no hay retardos dictaminados.</p> }
-<p class="volver"><a href="/salidas">← Regresar</a></p>
+<p><button type="button" class="regresar" data-regresar="/salidas">← Regresar</button></p>
 
 @code {
     [CascadingParameter] Task<AuthenticationState>? AuthTask { get; set; }

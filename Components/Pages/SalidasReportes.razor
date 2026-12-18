@@ -10,6 +10,7 @@
 <p class="volver"><a href="/salidas">← Regresar</a></p>
 <h1 class="titulo">Reportes de salidas</h1>
 <p class="sub">Resumen mensual por persona de las salidas aprobadas.</p>
+<SubmenuSalidas Actual="reportes" />
 
 <div class="filtros">
     <label>Mes <input type="month" value="@Mes" @onchange="CambiarMes" /></label>
@@ -17,12 +18,12 @@
 </div>
 
 <table class="t lista">
-    <tr><th>Colaborador</th><th>Salidas</th><th>Min solicitados</th><th>Min fuera</th><th>Retardos</th><th>Min excedidos</th><th>Sanciones</th><th>Sin sanción</th><th>Por dictaminar</th><th>Sin regreso</th></tr>
+    <tr><th>Colaborador</th><th class="c">Salidas</th><th class="c">Min solicitados</th><th class="c">Min fuera</th><th class="c">Retardos</th><th class="c">Min excedidos</th><th class="c">Sanciones</th><th class="c">Sin sanción</th><th class="c">Por dictaminar</th><th class="c">Sin regreso</th></tr>
     @foreach (var r in Resumen)
     {
         <tr>
             <td>@r.Colaborador</td><td class="c">@r.Salidas</td><td class="c">@r.MinSolicitados</td><td class="c">@r.MinFuera</td>
-            <td class="c" style="@(r.Retardos > 0 ? "color:#C62828;font-weight:700" : "")">@r.Retardos</td><td class="c">@r.MinExcedidos</td>
+            <td class="c @(r.Retardos > 0 ? "rojo-txt" : "")">@r.Retardos</td><td class="c">@r.MinExcedidos</td>
             <td class="c">@r.Sanciones</td><td class="c">@r.SinSancion</td><td class="c">@r.PorDictaminar</td><td class="c">@r.SinRegreso</td>
         </tr>
     }
@@ -36,7 +37,7 @@
     }
 </table>
 @if (Resumen.Count == 0) { <p class="vacio">No hay salidas aprobadas en este mes.</p> }
-<p><button type="button" data-regresar="/salidas">← Regresar</button></p>
+<p><button type="button" class="regresar" data-regresar="/salidas">← Regresar</button></p>
 
 @code {
     string Mes = DateTime.Today.ToString("yyyy-MM");
